@@ -5,15 +5,15 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#E7E1D3;--fg:#1E1F22;--card:#FBF8F1;--mut:#5E5A52;--acc:#E0662F;--line:#CFC6B4;--bad:#B3261E;--ok:#2E7D46;color-scheme:light}
-html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 Rubik,system-ui,sans-serif}
+:root{--bg:#25272B;--bg2:#2D3035;--fg:#ECEAE5;--card:#383B41;--card2:#42464D;--mut:#A6AAB1;--acc:#E0662F;--acct:#F2874F;--line:#4B4F57;--bad:#FF6B60;--ok:#2E7D46;--okt:#63D08A;--blt:#7DB3F5;--deep:#1B1D20;color-scheme:dark}
+html,body{margin:0;background:radial-gradient(ellipse 120% 80% at 50% 0%,var(--bg2),var(--bg) 70%) fixed var(--bg);color:var(--fg);font:15px/1.4 Rubik,system-ui,sans-serif}
 main{max-width:720px;margin:0 auto;padding:16px}
 h1{font:400 26px 'Russo One',sans-serif;margin:8px 0;color:var(--acc)}h1 span{font:13px Rubik,sans-serif;color:var(--mut)}
 body.ingame main>h1{display:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0}
 button{font:inherit;font-weight:600;background:var(--acc);color:#1E1F22;border:0;border-radius:9px;padding:8px 12px;margin:3px 4px 3px 0;cursor:pointer}
-button.sec{background:#DDD5C4;color:var(--fg)}button:disabled{opacity:.5}
-input,select{font:inherit;padding:6px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--fg);max-width:100%}
+button.sec{background:#4A4E56;color:var(--fg)}button:disabled{opacity:.5}
+input,select{font:inherit;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--deep);color:var(--fg);max-width:100%}
 .tok{display:inline-block;width:22px;height:22px;border-radius:50%;color:#fff;font-size:12px;font-weight:700;text-align:center;line-height:22px;margin-right:3px;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}
 .mut{color:var(--mut)}.bad{color:var(--bad)}
 .chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;font-weight:600;margin:1px 2px 1px 0}
@@ -42,31 +42,31 @@ body.ingame{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-web
 .die{width:120px;height:120px;border-radius:24px;background:#F5F0E6;color:#1E1F22;font:400 64px/120px 'Russo One',sans-serif;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 .roll{animation:roll .9s ease-out}@keyframes roll{0%{transform:translateX(-260px) rotate(-720deg)}100%{transform:none}}
 /* ---- игровой экран: фиксированная сцена 1600×900, масштабируется под экран ---- */
-.vp{position:fixed;inset:0;overflow:hidden;background:var(--bg)}
+.vp{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse 90% 70% at 50% 40%,var(--bg2),var(--bg) 75%)}
 #stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center center}
 .hdr{position:absolute;left:24px;right:24px;top:10px;height:56px;display:flex;align-items:center;justify-content:space-between}
 .ttl{font:400 34px/1 'Russo One',sans-serif;color:var(--acc);letter-spacing:.03em}.sub{font-size:14px;color:var(--mut);letter-spacing:.05em}
-.pill{height:44px;padding:0 14px;border-radius:12px;background:#2C2D33;color:#fff;display:inline-flex;align-items:center;gap:8px;margin-left:8px}
+.pill{height:44px;padding:0 14px;border-radius:12px;background:var(--deep);border:1px solid var(--line);color:#fff;display:inline-flex;align-items:center;gap:8px;margin-left:8px}
 .pill small{font-size:11px;color:#B9B5AC;letter-spacing:.1em}.pill b{font:400 20px 'Russo One',sans-serif}
 .board{position:absolute;left:20px;top:74px;width:1560px;height:744px;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(4,1fr);gap:7px}
 .cell{position:relative;margin:0;padding:0;font:inherit;text-align:center;background:var(--card);border:2px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;cursor:pointer;color:var(--fg);min-width:0;min-height:0}
 .cell .band{height:30px;flex:none;display:flex;align-items:center;justify-content:center;font:400 15px 'Russo One',sans-serif;letter-spacing:.05em}
 .cell .body{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px}
 .cell .short{font-size:12px;color:var(--mut);line-height:1.2}
-.cell.dark{background:#26272C;border-color:var(--acc)}.cell.dark .short{color:#D6D1C7}
-.cell.deck{box-shadow:3px 3px 0 0 #E7E1D3,5px 5px 0 0 var(--dc),7px 7px 0 0 #E7E1D3,9px 9px 0 0 var(--dc)}
+.cell.dark{background:var(--deep);border-color:var(--acc)}.cell.dark .short{color:#D6D1C7}
+.cell.deck{box-shadow:3px 3px 0 0 var(--bg),5px 5px 0 0 var(--dc),7px 7px 0 0 var(--bg),9px 9px 0 0 var(--dc)}
 .cell.here{outline:4px solid var(--acc);outline-offset:-2px}
-.cell.reach{border-color:#2E7D46;border-width:3px}
+.cell.reach{border-color:var(--okt);border-width:3px}
 .cell .reach-b{position:absolute;left:50%;top:40px;transform:translateX(-50%);z-index:3;background:#2E7D46;color:#fff;font:400 34px/1 'Russo One',sans-serif;padding:8px 16px;border-radius:14px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.35);pointer-events:none}.cell .reach-b small{font:600 20px Rubik,sans-serif;margin-left:6px}.cell .reach-b.pay{background:#E0662F;color:#1E1F22}
 .cell .toks{position:absolute;left:2px;bottom:0;display:flex}
-.center{grid-row:2/4;grid-column:2/6;position:relative;background:#D9D1C1;border:2px solid #C6BBA6;border-radius:16px;display:flex;gap:12px;padding:10px;min-height:0}
+.center{grid-row:2/4;grid-column:2/6;position:relative;background:#2F3237;border:2px solid var(--line);border-radius:16px;box-shadow:inset 0 2px 14px rgba(0,0,0,.35);display:flex;gap:12px;padding:10px;min-height:0}
 .act{width:430px;flex:none;background:var(--card);border-radius:12px;padding:10px 12px;overflow:auto;font-size:14px}
 .act p{margin:6px 0}.act label{font-size:13px}
 .act .turn{font-weight:600;margin-bottom:4px}
 .act .log{margin-top:8px;border-top:1px solid var(--line);padding-top:6px;font-size:12px;color:var(--mut)}
 .gar{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;gap:8px}
-.gar .gh{display:flex;gap:16px;align-items:baseline;font-size:14px;color:#3A3B40}
-.gar .gh b{font:400 19px 'Russo One',sans-serif;color:#1E1F22}
+.gar .gh{display:flex;gap:16px;align-items:baseline;font-size:14px;color:var(--mut)}
+.gar .gh b{font:400 19px 'Russo One',sans-serif;color:var(--fg)}
 .cols{flex:1;min-height:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(3,88px);grid-auto-columns:188px;gap:10px 16px;overflow-x:auto;overflow-y:hidden;align-content:start;padding-bottom:4px}
 .pair{display:flex;gap:4px;cursor:pointer}
 .cc{width:112px;height:88px;flex:none;position:relative;background:var(--card);border:2px solid var(--dc);border-radius:9px;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box}
@@ -74,31 +74,31 @@ body.ingame{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-web
 .cc .im{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
 .cc .pr{font-size:11px;font-weight:700;text-align:center;padding-bottom:3px;white-space:nowrap}
 .cc .tint{position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgba(204,40,40,.32) 0,rgba(204,40,40,.32) 34%,rgba(204,40,40,0) 34%)}
-.dc{width:70px;height:88px;flex:none;border:2px solid #8E2A24;background:#F7E6E3;border-radius:9px;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box;font-size:10px;text-align:center}
+.dc{width:70px;height:88px;flex:none;border:2px solid #C0463C;background:#47292A;color:#F6D9D5;border-radius:9px;overflow:hidden;display:flex;flex-direction:column;box-sizing:border-box;font-size:10px;text-align:center}
 .dc .b{height:17px;flex:none;background:#8E2A24;color:#fff;font-weight:700;letter-spacing:.06em;line-height:17px}
 .dc .t{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px;line-height:1.2}
-.dc.empty{border:2px dashed #B9AE98;background:transparent}
-.ov{position:absolute;inset:0;z-index:5;background:rgba(217,209,193,.97);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
+.dc.empty{border:2px dashed #5E626A;background:transparent}
+.ov{position:absolute;inset:0;z-index:5;background:rgba(40,43,48,.97);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
 .big{width:560px;height:260px;display:flex;border-radius:16px;overflow:hidden;border:3px solid var(--dc);background:var(--card);box-shadow:0 12px 30px rgba(0,0,0,.3)}
 .big .sc{width:60%;position:relative;display:flex;align-items:center;justify-content:center}
 .big .nm{position:absolute;left:0;right:0;bottom:0;padding:8px 12px;background:rgba(23,24,27,.84);color:#fff;display:flex;justify-content:space-between;align-items:center;font:400 19px 'Russo One',sans-serif}
 .big .inf{width:40%;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:13px}
 .big .row2{display:flex;justify-content:space-between;align-items:baseline}.big .row2 b{font:400 17px 'Russo One',sans-serif}
-.bigdef{width:200px;height:260px;border:3px solid #8E2A24;background:#F7E6E3;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.3);animation:fly .8s cubic-bezier(.2,.8,.2,1)}
+.bigdef{width:200px;height:260px;border:3px solid #C0463C;background:#47292A;color:#F6D9D5;border-radius:16px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 12px 30px rgba(0,0,0,.3);animation:fly .8s cubic-bezier(.2,.8,.2,1)}
 .bigdef .b{background:#8E2A24;color:#fff;font:400 17px 'Russo One',sans-serif;padding:9px 12px}
 .bigdef .t{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;text-align:center}
 @keyframes fly{0%{transform:translateX(900px) rotate(18deg)}100%{transform:none}}
 #info{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:20;width:640px;background:var(--card);border:4px solid var(--acc);border-radius:16px;box-shadow:0 16px 40px rgba(0,0,0,.35);display:none;pointer-events:none;overflow:hidden}
 #info .ih{padding:12px 20px;font:400 28px 'Russo One',sans-serif}#info .ib{padding:14px 20px 18px;font-size:18px;line-height:1.5;white-space:pre-line}
 .pls{position:absolute;left:20px;right:20px;bottom:10px;height:62px;display:flex;gap:10px}
-.pl{position:relative;flex:1;border-radius:12px;border:2px solid #C6BBA6;background:var(--card);display:flex;align-items:center;gap:10px;padding:0 14px;outline:none}
+.pl{position:relative;flex:1;border-radius:12px;border:2px solid var(--line);background:var(--card);display:flex;align-items:center;gap:10px;padding:0 14px;outline:none}
 .pl.cur{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}.pl.out{opacity:.45}
 .pl .n{flex:1;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl .m{font:400 19px 'Russo One',sans-serif}
-.pl .pop{display:none;position:absolute;left:0;bottom:70px;width:360px;max-height:360px;overflow:auto;background:#2C2D33;color:#fff;border-radius:12px;padding:12px 14px;z-index:30;box-shadow:0 14px 36px rgba(0,0,0,.5);font-size:13px}
+.pl .pop{display:none;position:absolute;left:0;bottom:70px;width:360px;max-height:360px;overflow:auto;background:var(--deep);border:1px solid var(--line);color:#fff;border-radius:12px;padding:12px 14px;z-index:30;box-shadow:0 14px 36px rgba(0,0,0,.5);font-size:13px}
 .pl:hover .pop,.pl:focus .pop,.pl:focus-within .pop{display:block}
 .pl .pop .r{display:flex;gap:8px;align-items:center;margin:4px 0}
 .mback{position:absolute;inset:0;background:rgba(0,0,0,.35);z-index:39}
-.modal{position:absolute;left:160px;top:90px;width:1280px;height:720px;box-sizing:border-box;z-index:40;background:#FBF8F1;border:4px solid var(--acc);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.45);padding:22px 30px;overflow:auto;font-size:26px}
+.modal{position:absolute;left:160px;top:90px;width:1280px;height:720px;box-sizing:border-box;z-index:40;background:var(--card);color:var(--fg);border:4px solid var(--acc);border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.45);padding:22px 30px;overflow:auto;font-size:26px}
 .modal .mh{display:flex;justify-content:space-between;align-items:center;font:400 30px 'Russo One',sans-serif;margin-bottom:10px}
 .modal button{font-size:26px;padding:16px 26px;border-radius:12px;margin:6px 10px 6px 0}
 .modal input,.modal select{font-size:25px;padding:10px}
@@ -112,6 +112,11 @@ body.ingame{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-web
 body.ingame.rot90 main{position:fixed;left:0;top:0;width:var(--rw);height:var(--rh);max-width:none;margin:0;padding:0;overflow:hidden;transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}
 body.ingame.rot90 .rot{display:none}
 /* заставка JUGOFF LAB → Rust to Riches при входе */
+/* вернулся в свёрнутую игру спустя минуту — спрашиваем, продолжать ли */
+#away{position:fixed;inset:0;z-index:9000;display:none;align-items:center;justify-content:center;background:rgba(10,11,13,.72);padding:16px}#away.on{display:flex}
+#away .box{width:min(420px,100%);background:var(--card);border:2px solid var(--acc);border-radius:18px;padding:22px 22px 18px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.55)}
+#away h3{margin:0 0 6px;font:400 24px 'Russo One',sans-serif;color:var(--fg)}#away p{margin:0 0 16px;color:var(--mut)}
+#away .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}#away button{min-height:48px;padding:12px 20px;font-size:17px;margin:0;flex:1 1 140px}
 #splash{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:9999;background:#060505;transition:opacity .6s ease}#splash.out{opacity:0;pointer-events:none}
 /* голосовой чат: в игре — выдвижная панель справа (язычок на краю экрана), в лобби — блок под карточкой комнаты */
 #voice{display:none;color:#fff;font-size:14px}
@@ -135,7 +140,7 @@ body:not(.ingame) .vh button{display:none}body:not(.ingame) .vbot{flex-direction
 #voice .vbot .vmic{font-size:18px;padding:14px}#voice .vbot .sec{background:#4A4B52;color:#fff}
 </style></head><body><iframe id="splash" src="/splash.html?embed&amp;nofade" title="JUGOFF LAB" allow="autoplay"></iframe><main>
 <h1>Rust to Riches <span>— от ржавого ведра до миллионера</span></h1>
-<div id="app"></div><div id="voice"></div><div id="vaud" hidden></div><div id="dice"></div><div class="rot">Поверните телефон горизонтально — так поле видно целиком</div>
+<div id="app"></div><div id="voice"></div><div id="vaud" hidden></div><div id="dice"></div><div id="away" role="dialog" aria-modal="true" aria-labelledby="awt"><div class="box"><h3 id="awt">С возвращением!</h3><p id="awm">Вас не было больше минуты.</p><div class="row"><button id="awgo">Продолжить игру</button><button class="sec" id="awend">Выйти из игры</button></div></div></div><div class="rot">Поверните телефон горизонтально — так поле видно целиком</div>
 </main>
 <script>
 // Rust to Riches — движок правил (чистый JS, без зависимостей, работает в Node и в браузере).
@@ -1308,7 +1313,7 @@ prokat:'Прокат — только отремонтированные маш�
 retro:'Classic — красная колода.\nПокупается только через аукцион. Реставрация — по цене на карте.',
 bank:'Банк.\nПолучи 10% от своих наличных.'};
 const DC={vedro:['#ECE8DF','#1E1F22','#8A867D'],bitye:['#F08A24','#1E1F22','#D9761A'],family:['#2E7D46','#fff','#2E7D46'],premium:['#1F5FAE','#fff','#1F5FAE'],retro:['#B3261E','#fff','#B3261E']};
-const SPECIAL={avtoservis:['#3A3B40','#fff'],avtopodbor:['#3A3B40','#fff'],tehosmotr:['#3A3B40','#fff'],prokat:['#3A3B40','#fff'],lottery:['#7A4FB5','#fff'],bank:['#E2B84A','#1E1F22']};
+const SPECIAL={avtoservis:['#16181B','#fff'],avtopodbor:['#16181B','#fff'],tehosmotr:['#16181B','#fff'],prokat:['#16181B','#fff'],lottery:['#7A4FB5','#fff'],bank:['#E2B84A','#1E1F22']};
 const DARK={dealer:1,gonka_reroll:1,perekup:1,ugon:1};
 const ICON={avtoservis:'<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
 gonka_reroll:'<path d="M5 22V3"/><path d="M5 4h14l-2.5 4.5L19 13H5"/>',
@@ -1371,24 +1376,24 @@ function showInfo(i){const el=$('#info');if(!el)return;if(i==null){el.style.disp
 function cellHTML(i,s,reach){const k=BOARD[i],g=GRID[i],me=s.players[ME];let band,bandFg,cls='cell',body='';
  if(DC[k]){band=DC[k][0];bandFg=DC[k][1];cls+=' deck';body=W2(118,55,'0 0 120 56',CARS[k]||'')}
  else if(DARK[k]){band='#E0662F';bandFg='#1E1F22';cls+=' dark';body=ILL[k]?ILL[k]():icon(k,'#E0662F',46)}
- else{const c=SPECIAL[k]||['#3A3B40','#fff'];band=c[0];bandFg=c[1];body=icon(k,k==='lottery'?'#7A4FB5':k==='bank'?'#7A5C14':'#3A3B40',46)}
+ else{const c=SPECIAL[k]||['#16181B','#fff'];band=c[0];bandFg=c[1];body=icon(k,k==='lottery'?'#B48CF0':k==='bank'?'#E2B84A':'#D5D8DD',46)}
  if(k==='family')body=W2(130,52,'0 0 160 64',famInner(5));if(k==='lottery')cls+=' deck';
  if(s.players[s.current].pos===i)cls+=' here';const r=reach[i];if(r)cls+=' reach';
  const toks=s.players.filter(q=>q.pos===i&&!q.eliminated).map(q=>pawn(q.id,124)).join('');
  return `<button type="button" class="${cls}" data-cell="${i}" style="grid-row:${g[0]};grid-column:${g[1]};--dc:${DC[k]?DC[k][2]:'#7A4FB5'}"><span class="band" style="background:${band};color:${bandFg}">${CN[k].toUpperCase()}</span><span class="body">${body}<span class="short">${CD[k]}</span></span>${r?`<span class="reach-b${r.cost?' pay':''}">${r.steps}${r.cost?'<small>· '+eur(r.cost)+'</small>':''}</span>`:''}<span class="toks">${toks}</span></button>`}
 function pairHTML(c){const k=G.catalog[c.id],d=DC[k.deck],di=defInfo(c);
- return `<div class="pair" title="${k.name}"><div class="cc" style="--dc:${d[2]};--df:${d[1]}"><div class="b" style="background:${d[0]}">${DN[k.deck].toUpperCase()}</div><div class="im">${carSVG(c.id,96)}</div><div class="pr">${k.name} · ${eur(shownPrice(c))}${c.fam?' <span style="color:#2E7D46">+'+c.fam*10+'%</span>':''}</div>${di?'<div class="tint"></div>':''}</div>`+
+ return `<div class="pair" title="${k.name}"><div class="cc" style="--dc:${d[2]};--df:${d[1]}"><div class="b" style="background:${d[0]}">${DN[k.deck].toUpperCase()}</div><div class="im">${carSVG(c.id,96)}</div><div class="pr">${k.name} · ${eur(shownPrice(c))}${c.fam?' <span style="color:var(--okt)">+'+c.fam*10+'%</span>':''}</div>${di?'<div class="tint"></div>':''}</div>`+
  (di?`<div class="dc"><div class="b">${c.hidden?'СКРЫТЫЙ':k.deck==='bitye'?'КРАШ':k.deck==='retro'?'РЕСТАВР.':'ДЕФЕКТ'}</div><div class="t"><b>${di[0]}</b>${di[1]}</div></div>`:'<div class="dc empty"></div>')+'</div>'}
 function bigCard(id,title){const k=G.catalog[id],d=DC[k.deck],scn={vedro:'#C9D6DF',bitye:'#D8D2C8',family:'#C7DCCB',premium:'#C6D0E2',retro:'#E2D3C4'}[k.deck];
  const repTxt=k.deck==='family'?'Без дефекта · +10% за проход клетки Family, до +30%':k.deck==='bitye'?'Восстановление по кубику: '+[k.repair.die_1_2,k.repair.die_3_4,k.repair.die_5_6].map(eur).join(' / '):k.deck==='retro'?'Реставрация '+eur(k.repair.cost):'После покупки — дефект из колоды '+DN[k.deck];
- return `<div class="big" style="--dc:${d[2]}"><div class="sc" style="background:${scn}"><div style="margin-bottom:34px">${carSVG(id,280)}</div><div class="nm"><span>${k.name}</span><span class="chip" style="background:${d[0]};color:${d[1]}">${DN[k.deck].toUpperCase()}</span></div></div><div class="inf"><div class="mut" style="font-size:11px;letter-spacing:.1em">${title||''}</div>${k.buy!=null?`<div class="row2"><span>Покупка</span><b>${eur(k.buy)}</b></div>`:'<div class="row2"><span>Покупка</span><b>аукцион</b></div>'}<div class="row2"><span>Продажа</span><b style="color:#2E7D46">${eur(k.sell)}</b></div><div class="row2"><span>Старт аукциона</span><b style="color:#1F5FAE">${eur(k.auction_start)}</b></div><div style="height:2px;background:#DDD6C8;margin:2px 0"></div><div>${repTxt}</div></div></div>`}
+ return `<div class="big" style="--dc:${d[2]}"><div class="sc" style="background:${scn}"><div style="margin-bottom:34px">${carSVG(id,280)}</div><div class="nm"><span>${k.name}</span><span class="chip" style="background:${d[0]};color:${d[1]}">${DN[k.deck].toUpperCase()}</span></div></div><div class="inf"><div class="mut" style="font-size:11px;letter-spacing:.1em">${title||''}</div>${k.buy!=null?`<div class="row2"><span>Покупка</span><b>${eur(k.buy)}</b></div>`:'<div class="row2"><span>Покупка</span><b>аукцион</b></div>'}<div class="row2"><span>Продажа</span><b style="color:var(--okt)">${eur(k.sell)}</b></div><div class="row2"><span>Старт аукциона</span><b style="color:var(--blt)">${eur(k.auction_start)}</b></div><div style="height:2px;background:var(--line);margin:2px 0"></div><div>${repTxt}</div></div></div>`}
 function overlay(s){
  if(s.phase==='buy'&&s.pending)return `<div class="ov">${bigCard(s.pending.cardId,'ОТКРЫТАЯ КАРТА')}<div class="mut">${CN[BOARD[s.players[s.current].pos]]}: решение — в панели слева</div></div>`;
  if(s.phase==='auction'&&s.auction)return `<div class="ov">${bigCard(s.auction.cardId,'АУКЦИОН')}<div style="font:400 24px 'Russo One'">Ставка: ${eur(s.auction.bid)} · ${nm(s.auction.bidder)}</div></div>`;
  if(holding()&&lastCards.length){const e=lastCards[lastCards.length-1];
   if(e.type==='lottery')return `<div class="ov"><div class="lcard" style="--lc:#7A4FB5"><div class="lb">ЛОТЕРЕЯ · ${nm(e.player).toUpperCase()}</div><div class="lt"><b>${LOT[e.card]}</b><div style="font-size:17px">${fmt(e)}</div></div></div></div>`;
   const t=e.card==='repair_bonus'?'−10% на ремонт':e.card==='sale_bonus'?'+10% к продаже':'Скрытый дефект · '+DN[e.deck];
-  return `<div class="ov"><div class="lcard" style="--lc:#3A3B40"><div class="lb">ТЕХОСМОТР · ${nm(e.player).toUpperCase()}</div><div class="lt"><b>${t}</b><div style="font-size:17px">${fmt(e)}</div></div></div></div>`}
+  return `<div class="ov"><div class="lcard" style="--lc:#16181B"><div class="lb">ТЕХОСМОТР · ${nm(e.player).toUpperCase()}</div><div class="lt"><b>${t}</b><div style="font-size:17px">${fmt(e)}</div></div></div></div>`}
  if(lastGains.length&&holding()&&Date.now()-gainAt<15000){const g=lastGains[lastGains.length-1],k=G.catalog[g.cardId];
   const def=g.defect?`<div class="bigdef"><div class="b">ДЕФЕКТ</div><div class="t"><b style="font-size:17px">${g.defect}</b>${g.defectCost?'Ремонт '+eur(g.defectCost):(g.defectText||'')}</div></div>`:k.deck==='bitye'?`<div class="bigdef"><div class="b">ВОССТАНОВЛЕНИЕ</div><div class="t">Цену решит кубик сразу после покупки:<br><b>${[k.repair.die_1_2,k.repair.die_3_4,k.repair.die_5_6].map(eur).join(' / ')}</b></div></div>`:'';
   return `<div class="ov"><div style="display:flex;gap:16px;align-items:center">${bigCard(g.cardId,'ПОЛУЧЕНО: '+nm(g.player).toUpperCase())}${def}</div></div>`}
@@ -1414,7 +1419,7 @@ else{const li=loanInfo(s,ME);let loan='';
   li.repayable.forEach(r=>{if(r.roundsLeft===0)loan+='<div class="bad"><b>⚠ Срочно верните долг '+nm(r.lender)+': '+eur(r.due)+'.</b></div>';loan+=`<button class="sec" data-rep-loan="${r.loanId}">Вернуть ${nm(r.lender)}: ${eur(r.due)}</button>`})}
  const mine=(['auction','race_join'].includes(s.phase)||actor(s)===ME);
  const ctl=(s.phase==='loan'?'':(mine?controls():''))+loan;
- const turnLine=`<div class="turn">Ходит: ${pawn(cur.id,26)} ${cur.name}${s.phase==='move'&&actor(s)===ME?' — <span style="color:#2E7D46">выберите, на сколько шагов идти</span>':''}</div>${toast?`<div class="bad">${toast}</div>`:''}`;
+ const turnLine=`<div class="turn">Ходит: ${pawn(cur.id,26)} ${cur.name}${s.phase==='move'&&actor(s)===ME?' — <span style="color:var(--okt)">выберите, на сколько шагов идти</span>':''}</div>${toast?`<div class="bad">${toast}</div>`:''}`;
  if(holding()&&ctl.includes('<button')){top=turnLine+'<p class="mut">Все смотрят, что выпало… Таймер стоит.</p>'}
  else if(s.phase!=='move'&&ctl.includes('<button')){ // после выбора клетки — действия крупно, на 80% экрана
   const card=(s.phase==='buy'&&s.pending)?bigCard(s.pending.cardId,'ОТКРЫТАЯ КАРТА'):(s.phase==='auction'&&s.auction)?bigCard(s.auction.cardId,'АУКЦИОН · СТАВКА '+eur(s.auction.bid)+' · '+nm(s.auction.bidder).toUpperCase()):'';
@@ -1427,7 +1432,7 @@ const players=s.players.map(q=>{const debt=s.loans.filter(l=>l.borrower===q.id).
 const bon=[me.pendingBuyer?'покупатель на следующую машину':'',me.saleBonusUntil>s.round?'+10% к продаже':'',me.repairBonusUntil>s.round?'−10% на ремонт':'',me.expo?'выставка ретро':'',me.insured?'страховка':''].filter(Boolean).join(' · ');
 $('#app').innerHTML=`<div class="vp"><div id="stage">
 <div class="hdr"><div><div class="ttl">RUST TO RICHES</div><div class="sub">от ржавого ведра до миллионера</div></div><div>${(s.places||[]).length&&s.phase!=='over'?`<span class="pill"><small>ПРИЗЫ</small><b>${s.places.map((id,i)=>MEDAL[i+1]+nm(id)).join(' ')}</b></span><span class="pill"><small>ДОИГРЫВАЕМ ЗА</small><b>${s.places.length+1}-е</b></span>`:''}<span class="pill"><small>ЦЕЛЬ</small><b>${eur(s.goal)}</b></span><span class="pill"><small>РАУНД</small><b>${s.round}</b></span><span class="pill"><small>ТАЙМЕР</small><b id="tm"></b></span></div></div>
-<div class="board">${cells}<div class="center"><div class="act">${top}<div class="log">${logs.slice(0,5).map(l=>'<div>'+l+'</div>').join('')}</div></div><div class="gar"><div class="gh"><span>МОЙ ГАРАЖ</span><span>Деньги: <b>${eur(me.cash)}</b></span><span>Если продать всё сейчас: <b style="color:#2E7D46">${eur(minAll)}</b></span>${bon?`<span class="chip" style="background:#E3F1E6">${bon}</span>`:''}</div><div class="cols">${gar||'<div class="mut">Машин пока нет</div>'}</div>${overlay(s)}</div></div></div>
+<div class="board">${cells}<div class="center"><div class="act">${top}<div class="log">${logs.slice(0,5).map(l=>'<div>'+l+'</div>').join('')}</div></div><div class="gar"><div class="gh"><span>МОЙ ГАРАЖ</span><span>Деньги: <b>${eur(me.cash)}</b></span><span>Если продать всё сейчас: <b style="color:var(--okt)">${eur(minAll)}</b></span>${bon?`<span class="chip" style="background:#23472F;color:#BFF0CF">${bon}</span>`:''}</div><div class="cols">${gar||'<div class="mut">Машин пока нет</div>'}</div>${overlay(s)}</div></div></div>
 <div class="pls">${players}</div><div id="info"></div>${modalHTML}</div></div>`;
 scale();
 document.querySelectorAll('[data-cell]').forEach(e=>{const i=+e.dataset.cell;
@@ -1531,5 +1536,14 @@ function voiceUI(){const el=$('#voice');if(!ROOM||!LOBBY||!LOBBY.players){el.sty
 
 (function(){const sp=$('#splash');if(!sp)return;let gone=false;const hide=()=>{if(gone)return;gone=true;sp.classList.add('out');setTimeout(()=>sp.remove(),700)};
  addEventListener('message',e=>{if(e.data==='splash-done')hide()});sp.addEventListener('error',hide);setTimeout(hide,9000)})();
+// свернул игру больше чем на минуту → при возвращении спрашиваем: продолжить или выйти
+(function(){let hidAt=0;const box=$('#away'),mins=ms=>{const m=Math.round(ms/60000);return m+' '+(m%10===1&&m%100!==11?'минуту':m%10>=2&&m%10<=4&&(m%100<10||m%100>=20)?'минуты':'минут')};
+ const back=()=>{if(!hidAt)return;const gone=Date.now()-hidAt;hidAt=0;if(!ROOM||!TOKEN)return;
+  if(es&&es.readyState===2)connect(); // связь могла оборваться, пока игра была свёрнута
+  if(gone<60000)return;$('#awm').textContent='Вас не было '+mins(gone)+'. Продолжить игру или выйти?';box.classList.add('on');$('#awgo').focus()};
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else back()});
+ addEventListener('pagehide',()=>{hidAt=hidAt||Date.now()});addEventListener('pageshow',back);
+ $('#awgo').onclick=()=>{box.classList.remove('on');connect()};
+ $('#awend').onclick=()=>{box.classList.remove('on');leave()}})();
 boot();
 </script></body></html>
