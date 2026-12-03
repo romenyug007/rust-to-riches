@@ -108,9 +108,14 @@ body.ingame{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-web
 .reopen{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);z-index:38;font-size:24px;padding:16px 30px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .rot{display:none;position:fixed;inset:auto 0 0 0;padding:8px;text-align:center;background:#2C2D33;color:#fff;z-index:60;font-size:14px}
 @media (orientation:portrait){.ingame .rot{display:block}}
+/* голосовой чат: в игре — плашка сверху по центру, в лобби — под карточкой комнаты */
+#voice{display:none;position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;gap:6px;align-items:center;background:rgba(44,45,51,.92);color:#fff;padding:5px 8px;border-radius:12px;font-size:13px;max-width:70vw}
+body:not(.ingame) #voice{position:static;transform:none;margin:0 auto 16px;width:fit-content;max-width:688px}
+#voice button{margin:0;padding:6px 10px;font-size:13px;white-space:nowrap}#voice button.off{background:#B3261E;color:#fff}
+#voice .vw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 </style></head><body><main>
 <h1>Rust to Riches <span>— от ржавого ведра до миллионера</span></h1>
-<div id="app"></div><div id="dice"></div><div class="rot">Поверните телефон горизонтально — так поле видно целиком</div>
+<div id="app"></div><div id="voice"></div><div id="vaud" hidden></div><div id="dice"></div><div class="rot">Поверните телефон горизонтально — так поле видно целиком</div>
 </main>
 <script>
 /*ENGINE*/
@@ -195,10 +200,12 @@ const store={get(){try{return JSON.parse(localStorage.getItem('am_session')||'nu
 function boot(){const q=new URLSearchParams(location.search).get('room');const sv=store.get();
  if(sv&&(!q||q.toUpperCase()===sv.ROOM)){ROOM=sv.ROOM;TOKEN=sv.TOKEN;connect()}else lobby()}
 function connect(){if(es)es.close();es=new EventSource('/api/events?room='+encodeURIComponent(ROOM)+'&token='+encodeURIComponent(TOKEN));es.onmessage=(m)=>onData(JSON.parse(m.data))}
-function leave(){if(es)es.close();store.set(null);ROOM='';TOKEN='';G=null;logs=[];lastGains=[];history.replaceState(null,'','/');lobby()}
+function leave(){if(VC.on)voiceLeave();VC.list=[];if(es)es.close();store.set(null);ROOM='';TOKEN='';G=null;logs=[];lastGains=[];history.replaceState(null,'','/');lobby()}
 function onData(d){
- if(d.error){if(es)es.close();store.set(null);ROOM='';TOKEN='';lobby(d.error);return}
- ME=d.me;LOBBY=d;if(d.catalog)CAT=d.catalog;
+ if(d.rtc){rtcIn(d.rtc);return}
+ if(d.vo){VC.list=d.voice||[];voiceSync();return}
+ if(d.error){if(VC.on)voiceLeave();VC.list=[];if(es)es.close();store.set(null);ROOM='';TOKEN='';lobby(d.error);return}
+ ME=d.me;LOBBY=d;if(d.catalog)CAT=d.catalog;VC.list=d.voice||[];if(d.ice)VC.ice=d.ice;voiceSync();
  if(d.phase==='lobby'){G=null;lobby();return}
  G=Object.assign(d.state,{catalog:CAT});deadline=Date.now()+(d.deadline-d.now);curKey=d.key;
  const ev=d.events||[];ev.forEach(e=>logs.unshift(fmt(e)));const gs=ev.filter(e=>e.type==='car_gained');if(gs.length){lastGains=gs;gainAt=Date.now()}
@@ -300,7 +307,7 @@ if(s.phase==='move')has('move').forEach(a=>h.push(`<button class="mv" data-a='${
 if(s.phase==='act'){
  acts.forEach(a=>{const j=(o)=>JSON.stringify(o).replace(/'/g,'&#39;');
   if(a.type==='buy_start')h.push(`<button data-a='${j({type:'buy_start',deck:a.deck})}'>Купить${a.deck?' из «'+DN[a.deck]+'»':''}</button>`);
-  if(a.type==='autoservice'){const roll=p.cars.some(c=>!c.repaired&&!c.defect&&s.catalog[c.id].deck==='bitye');h.push(`<button ${roll?'data-dice':'data-a'}='${j({type:'autoservice'})}'>Ремонт${roll?' (кубик для Crash)':''}</button>`)}
+  if(a.type==='autoservice'){const roll=p.cars.some(c=>!c.repaired&&!c.defect&&c.roll==null&&s.catalog[c.id].deck==='bitye');h.push(`<button ${roll?'data-dice':'data-a'}='${j({type:'autoservice'})}'>Ремонт${roll?' (кубик для Crash)':''}</button>`)}
   if(a.type==='sell'){const one=!!a.perekup;h.push('<p>'+(one?'Перекуп: выберите <b>одну</b> машину.':'Дилер: отметьте машины для продажи.')+' Неотремонтированные — за 50%.</p>');a.carIds.forEach(id=>{const c=p.cars.find(x=>x.id===id);h.push(`<label style="display:block"><input type="${one?'radio':'checkbox'}" name="sc" class="sc" value="${id}" data-v="${a.quotes[id]}"> ${chip(id)}${c.fam?' +'+c.fam*10+'%':''}${c.repaired||c.sellAsRepaired?' ✓':' <span class="bad">(не отремонтирована, −50%)</span>'} → <b>${eur(a.quotes[id])}</b></label>`)});h.push('<p>Итого: <b id="st">0 €</b></p><button data-sell="1">Продать выбранные</button>')}
   if(a.type==='inspection')h.push(`<button data-a='${j({type:'inspection'})}'>Пройти техосмотр (${eur(a.cost)})</button>`);
   if(a.type==='lottery')h.push(`<button data-a='${j({type:'lottery'})}'>Тянуть карту Лотереи</button>`);
@@ -502,5 +509,43 @@ q('#again',leave);q('#hist2',()=>{leave();$('#app').innerHTML=histHTML();$('#hb'
 q('#mclose',()=>{modalOff=curKey;render()});q('#mopen',()=>{modalOff='';render()});autoDice()}
 
 setInterval(()=>{if(!G||G.phase==='over')return;const t=$('#tm');if(t)t.textContent=Math.max(0,Math.min(secs(curKey),Math.ceil((deadline-Date.now())/1000)))+' с'},250);
+// ---- голосовой чат: звук идёт напрямую между игроками (WebRTC), сервер только передаёт сигналы ----
+const VC={on:false,mic:true,id:'',stream:null,pcs:{},pend:{},list:[],ice:null,busy:false};
+const hex=(n)=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const vsend=(to,data)=>api('/api/rtc',{room:ROOM,token:TOKEN,to,data});
+function peerKill(i){const p=VC.pcs[i];if(!p)return;delete VC.pcs[i];try{p.pc.close()}catch(e){}if(p.au)p.au.remove()}
+function peerMake(i,rid){peerKill(i);const pc=new RTCPeerConnection({iceServers:VC.ice||[{urls:'stun:stun.l.google.com:19302'}]});
+ const p={pc,rid,q:VC.pend[i+':'+rid]||[],au:null};delete VC.pend[i+':'+rid];VC.pcs[i]=p;
+ VC.stream.getTracks().forEach(t=>pc.addTrack(t,VC.stream));
+ pc.onicecandidate=e=>{if(e.candidate)vsend(i,{k:'ice',sid:VC.id,tid:rid,c:e.candidate.toJSON()})};
+ pc.ontrack=e=>{if(!p.au){p.au=document.createElement('audio');p.au.autoplay=true;p.au.setAttribute('playsinline','');$('#vaud').appendChild(p.au)}p.au.srcObject=e.streams[0];p.au.play().catch(()=>{})};
+ pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&VC.pcs[i]===p){peerKill(i);setTimeout(voiceSync,2000)}voiceUI()};
+ return p}
+const flushIce=(p)=>p.q.splice(0).forEach(c=>p.pc.addIceCandidate(c).catch(()=>{}));
+async function peerCall(i,rid){const p=peerMake(i,rid);try{await p.pc.setLocalDescription(await p.pc.createOffer());vsend(i,{k:'offer',sid:VC.id,tid:rid,sdp:p.pc.localDescription.toJSON()})}catch(e){peerKill(i)}}
+async function rtcIn(m){if(!VC.on||m.tid!==VC.id)return;const i=m.from;
+ try{if(m.k==='offer'){const p=peerMake(i,m.sid);await p.pc.setRemoteDescription(m.sdp);await p.pc.setLocalDescription(await p.pc.createAnswer());vsend(i,{k:'answer',sid:VC.id,tid:m.sid,sdp:p.pc.localDescription.toJSON()});flushIce(p);return}
+  const p=VC.pcs[i];
+  if(m.k==='ice'&&(!p||p.rid!==m.sid)){(VC.pend[i+':'+m.sid]=VC.pend[i+':'+m.sid]||[]).push(m.c);return}
+  if(!p||p.rid!==m.sid)return;
+  if(m.k==='answer'){await p.pc.setRemoteDescription(m.sdp);flushIce(p)}
+  else if(m.k==='ice'){if(p.pc.remoteDescription)await p.pc.addIceCandidate(m.c);else p.q.push(m.c)}}catch(e){}}
+// соединяемся с каждым, кто в чате: звонит игрок с меньшим номером, второй отвечает
+function voiceSync(){voiceUI();if(!VC.on||!ROOM)return;const L=VC.list;
+ if(!(L[ME]&&L[ME].id===VC.id)&&!VC.busy){VC.busy=true;api('/api/voice',{room:ROOM,token:TOKEN,on:true,vid:VC.id,mic:VC.mic}).then(()=>{VC.busy=false})}
+ L.forEach((v,i)=>{if(i===ME)return;const p=VC.pcs[i];if(!v){if(p)peerKill(i);return}if(p&&p.rid!==v.id)peerKill(i);if(!VC.pcs[i]&&ME<i)peerCall(i,v.id)});
+ Object.keys(VC.pcs).forEach(i=>{if(!L[i])peerKill(+i)})}
+async function voiceJoin(){if(!navigator.mediaDevices||!window.RTCPeerConnection){alert('Этот браузер не поддерживает голосовой чат');return}
+ try{VC.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){alert('Нет доступа к микрофону. Разрешите микрофон для этого сайта в настройках браузера.');return}
+ VC.on=true;VC.mic=true;VC.id=hex(6);VC.busy=true;await api('/api/voice',{room:ROOM,token:TOKEN,on:true,vid:VC.id,mic:true});VC.busy=false;voiceSync()}
+function voiceLeave(){VC.on=false;Object.keys(VC.pcs).forEach(i=>peerKill(+i));VC.pend={};if(VC.stream)VC.stream.getTracks().forEach(t=>t.stop());VC.stream=null;if(ROOM)api('/api/voice',{room:ROOM,token:TOKEN,on:false});voiceUI()}
+function micToggle(){VC.mic=!VC.mic;if(VC.stream)VC.stream.getAudioTracks().forEach(t=>t.enabled=VC.mic);api('/api/voice',{room:ROOM,token:TOKEN,on:true,vid:VC.id,mic:VC.mic});voiceUI()}
+function voiceUI(){const el=$('#voice');if(!ROOM||!LOBBY||!LOBBY.players){el.style.display='none';return}el.style.display='flex';
+ const L=VC.list||[],ins=L.map((v,i)=>v?i:-1).filter(i=>i>=0);
+ const who=ins.map(i=>{const c=VC.on&&i!==ME&&!(VC.pcs[i]&&VC.pcs[i].pc.connectionState==='connected');return (L[i].mic?'🎤':'🔇')+' '+LOBBY.players[i]+(c?' (соединяемся…)':'')}).join(' · ');
+ el.innerHTML=VC.on?`<button id="vmic" class="${VC.mic?'':'off'}">${VC.mic?'🎤 Микрофон вкл':'🔇 Микрофон выкл'}</button><button class="sec" id="vout">Выйти из чата</button><span class="vw">${who}</span>`
+  :`<button id="vin">🎧 Голосовой чат</button>${ins.length?'<span class="vw">'+who+'</span>':''}`;
+ const b=(id,f)=>{const e=$(id);if(e)e.onclick=f};b('#vin',voiceJoin);b('#vout',voiceLeave);b('#vmic',micToggle)}
+
 boot();
 </script></body></html>

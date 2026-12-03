@@ -12,6 +12,12 @@ const CARDS = JSON.parse(fs.readFileSync(path.join(dir, 'cards.json'), 'utf8'));
 const SCALE = Number(process.env.TIMER_SCALE || 1);   // для тестов: ускорение таймеров
 const MAX_ROOMS = 300, ROOM_TTL_MS = 6 * 3600e3;
 const rooms = new Map();
+// голосовой чат: звук идёт напрямую между игроками (WebRTC), сервер только передаёт сигналы.
+// Для строгих сетей (мобильный интернет, офисы) можно добавить TURN-сервер: переменные TURN_URL, TURN_USER, TURN_PASS на Render.
+const STUN = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }];
+const ICE = process.env.TURN_URL ? [...STUN, { urls: process.env.TURN_URL.split(','), username: process.env.TURN_USER || '', credential: process.env.TURN_PASS || '' }] : STUN;
+const voiceOf = (room) => room.seats.map((x) => x.voice || null);
+function sendVoice(room) { room.touched = Date.now(); for (const [, set] of room.clients) for (const res of set) send(res, { vo: 1, voice: voiceOf(room) }); }
 
 const clean = (s) => String(s || '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 16);
 const code = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c; do { c = Array.from({ length: 4 }, () => A[Math.floor(Math.random() * A.length)]).join(''); } while (rooms.has(c)); return c; };
@@ -56,7 +62,7 @@ function mask(s) { // клиент не видит порядок колод: т
   return v;
 }
 function payload(room, seat, events, full) {
-  const base = { room: room.code, me: seat, host: 0, players: room.seats.map((x) => x.name), colors: room.seats.map((x) => x.color), goals: room.seats.map((x) => x.goal || null) };
+  const base = { room: room.code, me: seat, host: 0, players: room.seats.map((x) => x.name), colors: room.seats.map((x) => x.color), goals: room.seats.map((x) => x.goal || null), voice: voiceOf(room), ice: ICE };
   if (!room.state) return { ...base, phase: 'lobby' };
   return { ...base, phase: 'game', state: mask(room.state), events, deadline: room.deadline, now: Date.now(), key: room.key, catalog: full ? room.state.catalog : undefined };
 }
@@ -70,7 +76,7 @@ function changed(room, evs) { arm(room, E.eventPause(evs)); broadcast(room, evs)
 // ---------- HTTP ----------
 const html = () => { const p = path.join(dir, 'public', 'index.html'); return fs.readFileSync(fs.existsSync(p) ? p : path.join(dir, 'index.html')); };
 function body(req) {
-  return new Promise((ok, no) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 10000) { no(new Error('big')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { no(new Error('json')); } }); });
+  return new Promise((ok, no) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 20000) { no(new Error('big')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch { no(new Error('json')); } }); });
 }
 const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
 const seatOf = (room, token) => room.seats.findIndex((x) => x.token === token);
@@ -100,7 +106,11 @@ const server = http.createServer(async (req, res) => {
       room.clients.get(seat).add(res);
       send(res, payload(room, seat, [], true));
       const ka = setInterval(() => res.write(': ping\n\n'), 20000);
-      req.on('close', () => { clearInterval(ka); room.clients.get(seat)?.delete(res); });
+      req.on('close', () => {
+        clearInterval(ka); room.clients.get(seat)?.delete(res);
+        // вкладка закрыта и не вернулась за 15 с — убираем игрока из голосового чата
+        setTimeout(() => { if (!room.clients.get(seat)?.size && room.seats[seat]?.voice) { room.seats[seat].voice = null; sendVoice(room); } }, 15000).unref();
+      });
       return;
     }
     if (req.method !== 'POST') return json(res, 404, { error: 'not found' });
@@ -136,6 +146,20 @@ const server = http.createServer(async (req, res) => {
     }
     const seat = seatOf(room, b.token);
     if (seat < 0) return json(res, 403, { error: 'Нет доступа' });
+    if (url.pathname === '/api/voice') { // войти/выйти из голосового чата, микрофон вкл/выкл
+      if (b.on) {
+        if (typeof b.vid !== 'string' || !/^[a-f0-9]{8,24}$/.test(b.vid)) return json(res, 400, { error: 'Неверный голосовой сеанс' });
+        room.seats[seat].voice = { id: b.vid, mic: !!b.mic };
+      } else room.seats[seat].voice = null;
+      sendVoice(room);
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/rtc') { // сигнал соединения другому игроку
+      const to = Number(b.to), d = b.data;
+      if (!Number.isInteger(to) || to === seat || !room.seats[to] || !d || typeof d !== 'object') return json(res, 400, { error: 'Неверный сигнал' });
+      for (const r of room.clients.get(to) || []) send(r, { rtc: { ...d, from: seat } });
+      return json(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/goal') { // каждый выбирает цель; играем до самой маленькой
       if (room.state) return json(res, 400, { error: 'Игра уже началась' });
       if (!E.GOALS.includes(Number(b.goal))) return json(res, 400, { error: 'Неверная цель' });
