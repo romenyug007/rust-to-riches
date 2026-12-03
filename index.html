@@ -108,6 +108,11 @@ body.ingame{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-web
 .reopen{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);z-index:38;font-size:24px;padding:16px 30px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .rot{display:none;position:fixed;inset:auto 0 0 0;padding:8px;text-align:center;background:#2C2D33;color:#fff;z-index:60;font-size:14px}
 @media (orientation:portrait){.ingame .rot{display:block}}
+/* телефон держат вертикально — игра сама поворачивается набок (горизонтальный режим) */
+body.ingame.rot90 main{position:fixed;left:0;top:0;width:var(--rw);height:var(--rh);max-width:none;margin:0;padding:0;overflow:hidden;transform-origin:0 0;transform:rotate(90deg) translateY(-100%)}
+body.ingame.rot90 .rot{display:none}
+/* заставка JUGOFF LAB → Rust to Riches при входе */
+#splash{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:9999;background:#060505;transition:opacity .6s ease}#splash.out{opacity:0;pointer-events:none}
 /* голосовой чат: в игре — выдвижная панель справа (язычок на краю экрана), в лобби — блок под карточкой комнаты */
 #voice{display:none;color:#fff;font-size:14px}
 #voice button{margin:0;padding:8px 12px;font-size:14px;white-space:nowrap}#voice button.off{background:#B3261E;color:#fff}
@@ -128,7 +133,7 @@ body:not(.ingame) .vh button{display:none}body:not(.ingame) .vbot{flex-direction
 #voice .vr button{padding:8px 11px;font-size:18px;background:#4A4B52;color:#fff}#voice .vr button.off{background:#B3261E}
 .vbot{display:flex;flex-direction:column;gap:6px;padding-top:8px}
 #voice .vbot .vmic{font-size:18px;padding:14px}#voice .vbot .sec{background:#4A4B52;color:#fff}
-</style></head><body><main>
+</style></head><body><iframe id="splash" src="/splash.html?embed&amp;nofade" title="JUGOFF LAB" allow="autoplay"></iframe><main>
 <h1>Rust to Riches <span>— от ржавого ведра до миллионера</span></h1>
 <div id="app"></div><div id="voice"></div><div id="vaud" hidden></div><div id="dice"></div><div class="rot">Поверните телефон горизонтально — так поле видно целиком</div>
 </main>
@@ -1195,7 +1200,8 @@ const FROT={1:[0,0],2:[0,-90],3:[-90,0],4:[90,0],5:[0,90],6:[0,180]};
 const cubeHTML=()=>'<div class="cube">'+[1,2,3,4,5,6].map(n=>'<div class="f f'+n+'">'+[0,1,2,3,4,5,6,7,8].map(k=>'<i class="'+(PIPS[n].includes(k)?'':'o')+'"></i>').join('')+'</div>').join('')+'</div>';
 let diceArm=null,mySwipe=null,diceQ=[],diceBusy=false,stageK=1,diceHid=false;
 // слой с кубиками лежит поверх центра стола (вне #app, чтобы перерисовка не сбивала анимацию)
-function diceLayer(n,label,armed){const el=$('#dice'),c=document.querySelector('.board');if(!c)return null;const r=c.getBoundingClientRect(),k=stageK;
+function diceLayer(n,label,armed){const el=$('#dice'),c=document.querySelector('.board');if(!c)return null;const k=stageK;let r=c.getBoundingClientRect();
+ if(ROT){const st=$('#stage'),m=$('main');let ox=0,oy=0;for(let e=c;e&&e!==st;e=e.offsetParent){ox+=e.offsetLeft;oy+=e.offsetTop}r={left:m.offsetWidth/2-800*k+ox*k,top:m.offsetHeight/2-450*k+oy*k,width:c.offsetWidth*k,height:c.offsetHeight*k}}
  el.style.left=r.left+'px';el.style.top=r.top+'px';el.style.width=r.width/k+'px';el.style.height=r.height/k+'px';el.style.transform=`scale(${k})`;el.style.display='block';el.classList.toggle('arm',!!armed);
  if(n!=null){let h='<div class="d3l" id="d3l">'+label+'</div>';for(let i=0;i<n;i++)h+='<div class="d3pos" data-i="'+i+'"><div class="d3shadow"></div>'+cubeHTML()+'</div>';el.innerHTML=h;
   el.querySelectorAll('.d3pos').forEach((p,i)=>{p.dataset.ox=(i-(n-1)/2)*150;p.style.transform=`translate(${p.dataset.ox}px,0px)`})}
@@ -1207,11 +1213,11 @@ function armDice(a){if(diceBusy||Date.now()<holdUntil){diceArm=a;return}
  const md=modalOff!==curKey;if(md)diceHid=true;modalOff=curKey;diceArm=a;const n=diceCount(a);
  const el=diceLayer(n,'Смахни '+(n>1?'кубики':'кубик')+' по столу',true);if(!el)return;let st=null,tr=[];
  const ps=()=>el.querySelectorAll('.d3pos'),mv=(dx,dy)=>ps().forEach(p=>p.style.transform=`translate(${+p.dataset.ox+dx}px,${dy}px)`);
- el.onpointerdown=(e)=>{if(!diceArm)return;e.preventDefault();st={x:e.clientX,y:e.clientY};tr=[[e.clientX,e.clientY,performance.now()]];try{el.setPointerCapture(e.pointerId)}catch(_){}};
- el.onpointermove=(e)=>{if(!st)return;e.preventDefault();tr.push([e.clientX,e.clientY,performance.now()]);if(tr.length>6)tr.shift();mv((e.clientX-st.x)/stageK,(e.clientY-st.y)/stageK)};
- const go=(e)=>{if(!st||!diceArm)return;const a0=tr[0],t1=performance.now(),dt=Math.max(16,t1-a0[2]);let vx=(e.clientX-a0[0])/dt/stageK,vy=(e.clientY-a0[1])/dt/stageK;
+ el.onpointerdown=(e)=>{if(!diceArm)return;e.preventDefault();const[X,Y]=P(e);st={x:X,y:Y};tr=[[X,Y,performance.now()]];try{el.setPointerCapture(e.pointerId)}catch(_){}};
+ el.onpointermove=(e)=>{if(!st)return;e.preventDefault();const[X,Y]=P(e);tr.push([X,Y,performance.now()]);if(tr.length>6)tr.shift();mv((X-st.x)/stageK,(Y-st.y)/stageK)};
+ const go=(e)=>{if(!st||!diceArm)return;const[X,Y]=P(e),a0=tr[0],t1=performance.now(),dt=Math.max(16,t1-a0[2]);let vx=(X-a0[0])/dt/stageK,vy=(Y-a0[1])/dt/stageK;
   if(Math.hypot(vx,vy)<.2){const t=Math.random()*6.28;vx=Math.cos(t);vy=Math.sin(t)}
-  mySwipe={vx,vy,x:(e.clientX-st.x)/stageK,y:(e.clientY-st.y)/stageK,at:Date.now()};st=null;const a=diceArm;diceArm=null;el.classList.remove('arm');$('#d3l').textContent='Бросок…';act(a)};
+  mySwipe={vx,vy,x:(X-st.x)/stageK,y:(Y-st.y)/stageK,at:Date.now()};st=null;const a=diceArm;diceArm=null;el.classList.remove('arm');$('#d3l').textContent='Бросок…';act(a)};
  el.onpointerup=go;el.onpointercancel=go;if(md)render()}
 // после каждой перерисовки: кубики сами появляются у того, кто должен бросать
 function autoDice(){if(!G||diceBusy||mySwipe)return;
@@ -1352,7 +1358,9 @@ perekup:()=>`<svg width="220" height="104" viewBox="0 0 220 104" aria-hidden="tr
 dealer:()=>`<svg width="220" height="104" viewBox="0 0 220 104" aria-hidden="true"><rect x="10" y="10" width="200" height="16" rx="4" fill="#E0662F"/><rect x="14" y="26" width="192" height="72" fill="#E9EEF2"/><rect x="22" y="32" width="176" height="60" rx="3" fill="#9FC4D9"/><path d="M40 32 L20 92 M90 32 L70 92 M150 32 L130 92" stroke="#fff" stroke-width="6" opacity=".35"/><path d="M80 32 V92 M140 32 V92" stroke="#E9EEF2" stroke-width="3"/>${mini('premium',58,48,.85,'#B3261E')}<rect x="14" y="92" width="192" height="6" fill="#C6BBA6"/><path d="M4 98 V40 M216 98 V40" stroke="#B9B5AC" stroke-width="2"/><path d="M4 40 L16 44 L4 48 Z" fill="#1F5FAE"/><path d="M216 40 L204 44 L216 48 Z" fill="#2E7D46"/></svg>`};
 let infoK=null,gainAt=0,modalOff='',holdUntil=0,lastCards=[];
 const holding=()=>Date.now()<holdUntil;
-function scale(){const st=$('#stage');if(!st)return;const k=Math.min(innerWidth/1600,innerHeight/900);stageK=k;st.style.transform=`translate(-50%,-50%) scale(${k})`;if(scrollX||scrollY)scrollTo(0,0);if($('#dice').style.display==='block')diceLayer()}
+let ROT=false;const P=e=>ROT?[e.clientY,-e.clientX]:[e.clientX,e.clientY]; // экранные координаты → координаты повёрнутой игры
+function orient(){ROT=document.body.classList.contains('ingame')&&innerHeight>innerWidth;document.body.classList.toggle('rot90',ROT);const b=document.body.style;b.setProperty('--rw',innerHeight+'px');b.setProperty('--rh',innerWidth+'px');return ROT?[innerHeight,innerWidth]:[innerWidth,innerHeight]}
+function scale(){const st=$('#stage');if(!st)return;const [VW,VH]=orient();const k=Math.min(VW/1600,VH/900);stageK=k;st.style.transform=`translate(-50%,-50%) scale(${k})`;if(scrollX||scrollY)scrollTo(0,0);if($('#dice').style.display==='block')diceLayer()}
 addEventListener('resize',scale);addEventListener('orientationchange',()=>setTimeout(scale,300));
 // в игре страница не двигается: блокируем прокрутку/масштаб жестами вне списков
 document.addEventListener('touchmove',e=>{if(document.body.classList.contains('ingame')&&!e.target.closest('.act,.modal,.pop,.cols,.log'))e.preventDefault()},{passive:false});
@@ -1516,10 +1524,12 @@ function voiceUI(){const el=$('#voice');if(!ROOM||!LOBBY||!LOBBY.players){el.sty
  vMeters()}
 // панель выдвигается свайпом влево от язычка и закрывается свайпом вправо или нажатием мимо неё
 (function(){const el=$('#voice');let x0=null,y0=0,tab=false;
- el.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY;tab=!!e.target.closest('.vtab')},{passive:true});
- el.addEventListener('touchmove',e=>{if(x0==null)return;const t=e.touches[0],dx=t.clientX-x0,dy=t.clientY-y0;if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(dy))return;if(tab&&dx<0)vopen(true);else if(!tab&&dx>0)vopen(false);x0=null},{passive:true});
+ el.addEventListener('touchstart',e=>{const[X,Y]=P(e.touches[0]);x0=X;y0=Y;tab=!!e.target.closest('.vtab')},{passive:true});
+ el.addEventListener('touchmove',e=>{if(x0==null)return;const[X,Y]=P(e.touches[0]),dx=X-x0,dy=Y-y0;if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(dy))return;if(tab&&dx<0)vopen(true);else if(!tab&&dx>0)vopen(false);x0=null},{passive:true});
  el.addEventListener('touchend',()=>{x0=null},{passive:true});
  document.addEventListener('pointerdown',e=>{if(el.classList.contains('open')&&!el.contains(e.target))vopen(false)},true)})();
 
+(function(){const sp=$('#splash');if(!sp)return;let gone=false;const hide=()=>{if(gone)return;gone=true;sp.classList.add('out');setTimeout(()=>sp.remove(),700)};
+ addEventListener('message',e=>{if(e.data==='splash-done')hide()});sp.addEventListener('error',hide);setTimeout(hide,9000)})();
 boot();
 </script></body></html>

@@ -95,7 +95,8 @@ const FORBIDDEN = new Set(['auction_close']); // закрывает аукцио
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
-    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(html()); }
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(html()); } // no-cache: телефон всегда берёт свежую версию игры
+    if (req.method === 'GET' && url.pathname === '/splash.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=86400' }); return res.end(fs.readFileSync(path.join(dir, 'splash.html'))); } // заставка JUGOFF LAB
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, rooms: rooms.size });
     if (req.method === 'GET' && url.pathname === '/api/events') {
       const room = rooms.get((url.searchParams.get('room') || '').toUpperCase());
