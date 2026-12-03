@@ -5,8 +5,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Russo+One&family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#25272B;--bg2:#2D3035;--fg:#ECEAE5;--card:#383B41;--card2:#42464D;--mut:#A6AAB1;--acc:#E0662F;--acct:#F2874F;--line:#4B4F57;--bad:#FF6B60;--ok:#2E7D46;--okt:#63D08A;--blt:#7DB3F5;--deep:#1B1D20;color-scheme:dark}
-html,body{margin:0;background:radial-gradient(ellipse 120% 80% at 50% 0%,var(--bg2),var(--bg) 70%) fixed var(--bg);color:var(--fg);font:15px/1.4 Rubik,system-ui,sans-serif}
+:root{--bg:#0B0A0A;--bg2:#141110;--fg:#ECEAE5;--card:#383B41;--card2:#42464D;--mut:#A6AAB1;--acc:#E0662F;--acct:#F2874F;--line:#4B4F57;--bad:#FF6B60;--ok:#2E7D46;--okt:#63D08A;--blt:#7DB3F5;--deep:#1B1D20;color-scheme:dark}
+html{background:#070606}
+html,body{margin:0;background:transparent;color:var(--fg);font:15px/1.4 Rubik,system-ui,sans-serif}
 main{max-width:720px;margin:0 auto;padding:16px}
 h1{font:400 26px 'Russo One',sans-serif;margin:8px 0;color:var(--acc)}h1 span{font:13px Rubik,sans-serif;color:var(--mut)}
 body.ingame main>h1{display:none}
@@ -42,7 +43,14 @@ body.ingame{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-web
 .die{width:120px;height:120px;border-radius:24px;background:#F5F0E6;color:#1E1F22;font:400 64px/120px 'Russo One',sans-serif;text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 .roll{animation:roll .9s ease-out}@keyframes roll{0%{transform:translateX(-260px) rotate(-720deg)}100%{transform:none}}
 /* ---- игровой экран: фиксированная сцена 1600×900, масштабируется под экран ---- */
-.vp{position:fixed;inset:0;overflow:hidden;background:radial-gradient(ellipse 90% 70% at 50% 40%,var(--bg2),var(--bg) 75%)}
+.vp{position:fixed;inset:0;overflow:hidden;background:transparent}
+/* фон как на заставке: графит-чёрный, диагональная фактура, оранжевые росчерки, искры */
+#bgfx{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:radial-gradient(ellipse 70% 50% at 50% 50%,rgba(255,90,0,.09),transparent 70%),repeating-linear-gradient(-38deg,rgba(255,255,255,.02) 0 2px,transparent 2px 46px),linear-gradient(160deg,#110e0c,#070606 60%,#0d0a09)}
+#bgfx i{position:absolute;left:50%;top:50%;width:170vmax;height:2px;background:linear-gradient(90deg,transparent,#ff6a10 46%,#ffd2a0 50%,#ff6a10 54%,transparent);box-shadow:0 0 18px 3px rgba(255,90,0,.45);opacity:.45;animation:bgst 7s ease-in-out infinite alternate}
+#bgfx .s1{transform:translate(-50%,-50%) translate(-34vmin,36vmin) rotate(-38deg)}#bgfx .s2{transform:translate(-50%,-50%) translate(38vmin,-38vmin) rotate(-38deg);animation-delay:-3.5s}
+#bgfx canvas{position:absolute;inset:0;width:100%;height:100%}
+@keyframes bgst{0%{opacity:.18}100%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){#bgfx i{animation:none}#bgfx canvas{display:none}}
 #stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center center}
 .hdr{position:absolute;left:24px;right:24px;top:10px;height:56px;display:flex;align-items:center;justify-content:space-between}
 .ttl{font:400 34px/1 'Russo One',sans-serif;color:var(--acc);letter-spacing:.03em}.sub{font-size:14px;color:var(--mut);letter-spacing:.05em}
@@ -59,7 +67,7 @@ body.ingame{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-web
 .cell.reach{border-color:var(--okt);border-width:3px}
 .cell .reach-b{position:absolute;left:50%;top:40px;transform:translateX(-50%);z-index:3;background:#2E7D46;color:#fff;font:400 34px/1 'Russo One',sans-serif;padding:8px 16px;border-radius:14px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.35);pointer-events:none}.cell .reach-b small{font:600 20px Rubik,sans-serif;margin-left:6px}.cell .reach-b.pay{background:#E0662F;color:#1E1F22}
 .cell .toks{position:absolute;left:2px;bottom:0;display:flex}
-.center{grid-row:2/4;grid-column:2/6;position:relative;background:#2F3237;border:2px solid var(--line);border-radius:16px;box-shadow:inset 0 2px 14px rgba(0,0,0,.35);display:flex;gap:12px;padding:10px;min-height:0}
+.center{grid-row:2/4;grid-column:2/6;position:relative;background:rgba(32,34,38,.86);border:2px solid var(--line);border-radius:16px;box-shadow:inset 0 2px 14px rgba(0,0,0,.35),0 0 40px rgba(255,90,0,.06);display:flex;gap:12px;padding:10px;min-height:0}
 .act{width:430px;flex:none;background:var(--card);border-radius:12px;padding:10px 12px;overflow:auto;font-size:14px}
 .act p{margin:6px 0}.act label{font-size:13px}
 .act .turn{font-weight:600;margin-bottom:4px}
@@ -138,7 +146,16 @@ body:not(.ingame) .vh button{display:none}body:not(.ingame) .vbot{flex-direction
 #voice .vr button{padding:8px 11px;font-size:18px;background:#4A4B52;color:#fff}#voice .vr button.off{background:#B3261E}
 .vbot{display:flex;flex-direction:column;gap:6px;padding-top:8px}
 #voice .vbot .vmic{font-size:18px;padding:14px}#voice .vbot .sec{background:#4A4B52;color:#fff}
-</style></head><body><iframe id="splash" src="/splash.html?embed&amp;nofade" title="JUGOFF LAB" allow="autoplay"></iframe><main>
+/* «мутное стекло»: клетки и панели полупрозрачные и слегка размытые — фон заставки просвечивает, но поле читается */
+.cell,.pl{background:rgba(48,48,56,.5);border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.cell.dark{background:rgba(12,12,14,.6);border-color:var(--acc)}
+.cell.here{border-color:var(--acc)}.cell.reach{border-color:var(--okt)}.pl.cur{border-color:var(--acc)}
+.center{background:rgba(24,24,28,.4);border-color:rgba(255,255,255,.08);box-shadow:0 0 40px rgba(255,90,0,.05);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.act{background:rgba(10,10,12,.45)}
+.pill{background:rgba(18,18,22,.6);border-color:rgba(255,255,255,.12);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.card{background:rgba(34,34,40,.6);border-color:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.cell.deck{box-shadow:3px 3px 0 0 rgba(0,0,0,.6),5px 5px 0 0 var(--dc),7px 7px 0 0 rgba(0,0,0,.6),9px 9px 0 0 var(--dc)}
+</style></head><body><div id="bgfx" aria-hidden="true"><i class="s1"></i><i class="s2"></i><canvas></canvas></div><iframe id="splash" src="/splash.html?embed&amp;nofade" title="JUGOFF LAB" allow="autoplay"></iframe><main>
 <h1>Rust to Riches <span>— от ржавого ведра до миллионера</span></h1>
 <div id="app"></div><div id="voice"></div><div id="vaud" hidden></div><div id="dice"></div><div id="away" role="dialog" aria-modal="true" aria-labelledby="awt"><div class="box"><h3 id="awt">С возвращением!</h3><p id="awm">Вас не было больше минуты.</p><div class="row"><button id="awgo">Продолжить игру</button><button class="sec" id="awend">Выйти из игры</button></div></div></div><div class="rot">Поверните телефон горизонтально — так поле видно целиком</div>
 </main>
@@ -613,6 +630,15 @@ function voiceUI(){const el=$('#voice');if(!ROOM||!LOBBY||!LOBBY.players){el.sty
 
 (function(){const sp=$('#splash');if(!sp)return;let gone=false;const hide=()=>{if(gone)return;gone=true;sp.classList.add('out');setTimeout(()=>sp.remove(),700)};
  addEventListener('message',e=>{if(e.data==='splash-done')hide()});sp.addEventListener('error',hide);setTimeout(hide,9000)})();
+// искры на фоне (лёгкие: ~40 точек, стоят на паузе, когда игра свёрнута)
+(function(){const cv=$('#bgfx canvas');if(!cv||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const cx=cv.getContext('2d');let W,H,D;
+ const fit=()=>{D=Math.min(devicePixelRatio||1,1.5);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*D;cv.height=H*D};fit();addEventListener('resize',fit);
+ const sp=()=>({x:Math.random()*W*1.1-W*.1,y:H*(.5+Math.random()*.6),vx:8+Math.random()*26,vy:-(14+Math.random()*38),r:.6+Math.random()*1.5,t:0,l:3+Math.random()*5,h:16+Math.random()*22});
+ const P=Array.from({length:42},()=>{const p=sp();p.t=Math.random()*p.l;return p});let last=performance.now();
+ const loop=now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(!document.hidden){cx.setTransform(D,0,0,D,0,0);cx.clearRect(0,0,W,H);cx.globalCompositeOperation='lighter';
+  for(const p of P){p.t+=dt;if(p.t>p.l)Object.assign(p,sp());p.x+=p.vx*dt;p.y+=p.vy*dt;const a=Math.sin(Math.PI*p.t/p.l)*.8,g=cx.createRadialGradient(p.x,p.y,0,p.x,p.y,p.r*4);
+   g.addColorStop(0,`hsla(${p.h},100%,80%,${a})`);g.addColorStop(.3,`hsla(${p.h},100%,55%,${a*.7})`);g.addColorStop(1,'hsla(20,100%,50%,0)');cx.fillStyle=g;cx.beginPath();cx.arc(p.x,p.y,p.r*4,0,7);cx.fill()}}
+  requestAnimationFrame(loop)};requestAnimationFrame(loop)})();
 // свернул игру больше чем на минуту → при возвращении спрашиваем: продолжить или выйти
 (function(){let hidAt=0;const box=$('#away'),mins=ms=>{const m=Math.round(ms/60000);return m+' '+(m%10===1&&m%100!==11?'минуту':m%10>=2&&m%10<=4&&(m%100<10||m%100>=20)?'минуты':'минут')};
  const back=()=>{if(!hidAt)return;const gone=Date.now()-hidAt;hidAt=0;if(!ROOM||!TOKEN)return;
