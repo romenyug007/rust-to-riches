@@ -108,11 +108,26 @@ body.ingame{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none;-web
 .reopen{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);z-index:38;font-size:24px;padding:16px 30px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .rot{display:none;position:fixed;inset:auto 0 0 0;padding:8px;text-align:center;background:#2C2D33;color:#fff;z-index:60;font-size:14px}
 @media (orientation:portrait){.ingame .rot{display:block}}
-/* голосовой чат: в игре — плашка сверху по центру, в лобби — под карточкой комнаты */
-#voice{display:none;position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:50;gap:6px;align-items:center;background:rgba(44,45,51,.92);color:#fff;padding:5px 8px;border-radius:12px;font-size:13px;max-width:70vw}
-body:not(.ingame) #voice{position:static;transform:none;margin:0 auto 16px;width:fit-content;max-width:688px}
-#voice button{margin:0;padding:6px 10px;font-size:13px;white-space:nowrap}#voice button.off{background:#B3261E;color:#fff}
-#voice .vw{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* голосовой чат: в игре — выдвижная панель справа (язычок на краю экрана), в лобби — блок под карточкой комнаты */
+#voice{display:none;color:#fff;font-size:14px}
+#voice button{margin:0;padding:8px 12px;font-size:14px;white-space:nowrap}#voice button.off{background:#B3261E;color:#fff}
+.vtab{display:none}
+.vpan{background:rgba(44,45,51,.96);border-radius:14px;padding:10px 12px;box-sizing:border-box}
+body:not(.ingame) #voice{margin:0 auto 16px;max-width:688px}
+body:not(.ingame) .vh button{display:none}body:not(.ingame) .vbot{flex-direction:row;flex-wrap:wrap}
+.ingame .vtab{display:flex;position:fixed;right:0;top:50%;transform:translateY(-50%);z-index:50;flex-direction:column;align-items:center;gap:4px;background:rgba(44,45,51,.92);border-radius:12px 0 0 12px;padding:12px 7px;cursor:pointer;touch-action:none;font-size:20px;line-height:1;box-shadow:-2px 2px 10px rgba(0,0,0,.3)}
+.vtab .vn{font-size:12px;font-weight:700}.vtab.talk{box-shadow:inset 0 0 0 3px #4CD964,-2px 2px 10px rgba(0,0,0,.3)}
+.ingame .vpan{position:fixed;right:0;top:0;bottom:0;width:min(330px,85vw);z-index:51;border-radius:16px 0 0 16px;display:flex;flex-direction:column;transform:translateX(105%);transition:transform .25s ease;touch-action:pan-y;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) 12px;box-shadow:-8px 0 30px rgba(0,0,0,.4)}
+.ingame #voice.open .vpan{transform:none}.ingame #voice.open .vtab{display:none}
+.vpan .vh{display:flex;justify-content:space-between;align-items:center;font:400 18px 'Russo One',sans-serif;margin-bottom:8px}
+.vpan .vh button{background:transparent;color:#fff;font-size:22px;padding:2px 8px}
+.vlist{flex:1;overflow:auto;min-height:0;overscroll-behavior:contain}
+.vr{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;margin-bottom:5px;background:rgba(255,255,255,.07)}
+.vr.talk{box-shadow:inset 0 0 0 2px #4CD964}
+.vr .vnm{flex:1;min-width:0}.vr .vnm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.vr .vnm small{color:#B9B5AC;font-size:12px}
+#voice .vr button{padding:8px 11px;font-size:18px;background:#4A4B52;color:#fff}#voice .vr button.off{background:#B3261E}
+.vbot{display:flex;flex-direction:column;gap:6px;padding-top:8px}
+#voice .vbot .vmic{font-size:18px;padding:14px}#voice .vbot .sec{background:#4A4B52;color:#fff}
 </style></head><body><main>
 <h1>Rust to Riches <span>— от ржавого ведра до миллионера</span></h1>
 <div id="app"></div><div id="voice"></div><div id="vaud" hidden></div><div id="dice"></div><div class="rot">Поверните телефон горизонтально — так поле видно целиком</div>
@@ -1433,15 +1448,36 @@ q('#mclose',()=>{modalOff=curKey;render()});q('#mopen',()=>{modalOff='';render()
 
 setInterval(()=>{if(!G||G.phase==='over')return;const t=$('#tm');if(t)t.textContent=Math.max(0,Math.min(secs(curKey),Math.ceil((deadline-Date.now())/1000)))+' с'},250);
 // ---- голосовой чат: звук идёт напрямую между игроками (WebRTC), сервер только передаёт сигналы ----
-const VC={on:false,mic:true,id:'',stream:null,pcs:{},pend:{},list:[],ice:null,busy:false};
+const VC={on:false,mic:true,id:'',stream:null,raw:null,pcs:{},pend:{},list:[],ice:null,busy:false,mute:LS.get('rtr_vmute',{}),ns:LS.get('rtr_ns','hi'),ac:null,nodes:[],gate:0,meterT:0,selfDb:-100};
+// шумоподавление: браузерное всегда включено; поверх — фильтр низких/высоких частот и «шумовой затвор» (глушит фон, когда игрок молчит)
+const NSM={std:{n:'обычное',thr:null},hi:{n:'сильное',thr:-50,floor:.06},max:{n:'максимальное',thr:-42,floor:0}};if(!NSM[VC.ns])VC.ns='hi';
+const vesc=(t)=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function vAC(){if(!VC.ac){const A=window.AudioContext||window.webkitAudioContext;VC.ac=new A();VC.sink=VC.ac.createGain();VC.sink.gain.value=0;VC.sink.connect(VC.ac.destination)}if(VC.ac.state==='suspended')VC.ac.resume().catch(()=>{});return VC.ac}
+function vMeter(stream){try{const ac=vAC(),s=ac.createMediaStreamSource(stream),a=ac.createAnalyser();a.fftSize=512;s.connect(a);a.connect(VC.sink);return {s,a,b:new Float32Array(512)}}catch(e){return null}}
+const vdb=(m)=>{m.a.getFloatTimeDomainData(m.b);let s=0;for(let k=0;k<m.b.length;k++)s+=m.b[k]*m.b[k];return 10*Math.log10(s/m.b.length+1e-12)};
+function nsChain(raw){try{const ac=vAC(),src=ac.createMediaStreamSource(raw);
+  const hp=ac.createBiquadFilter();hp.type='highpass';hp.frequency.value=100; // гул, вентилятор, удары по столу
+  const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=7500; // шипение и свист
+  const an=ac.createAnalyser();an.fftSize=512;const g=ac.createGain(),dst=ac.createMediaStreamDestination();
+  src.connect(hp);hp.connect(lp);lp.connect(an);an.connect(VC.sink);lp.connect(g);g.connect(dst);
+  const m={a:an,b:new Float32Array(512)};let hold=0,w=1;
+  VC.gate=setInterval(()=>{const db=vdb(m),now=ac.currentTime,cfg=NSM[VC.ns];VC.selfDb=db;
+   if(cfg.thr==null||db>cfg.thr)hold=now+.35;const want=now<hold?1:cfg.floor;
+   if(want!==w){w=want;g.gain.setTargetAtTime(want,now,want===1?.008:.06)}},20);
+  VC.nodes=[src,hp,lp,an,g];return dst.stream}catch(e){return raw}}
+function vmuteApply(){Object.keys(VC.pcs).forEach(i=>{const p=VC.pcs[i];if(p.au)p.au.muted=!!VC.mute[(LOBBY&&LOBBY.players||[])[i]]})}
+function vMeters(){const L=VC.list||[];let any=false;document.querySelectorAll('#voice .vr[data-vi]').forEach(r=>{const i=+r.dataset.vi;let t=false;
+  if(i===ME)t=VC.on&&VC.mic&&VC.selfDb>-45;else{const p=VC.pcs[i];t=!!(p&&p.m&&L[i]&&L[i].mic&&!VC.mute[(LOBBY.players||[])[i]]&&vdb(p.m)>-48);if(t)any=true}
+  r.classList.toggle('talk',t)});const tb=$('#vtab');if(tb)tb.classList.toggle('talk',any)}
+function vopen(v){$('#voice').classList.toggle('open',v)}
 const hex=(n)=>[...crypto.getRandomValues(new Uint8Array(n))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const vsend=(to,data)=>api('/api/rtc',{room:ROOM,token:TOKEN,to,data});
-function peerKill(i){const p=VC.pcs[i];if(!p)return;delete VC.pcs[i];try{p.pc.close()}catch(e){}if(p.au)p.au.remove()}
+function peerKill(i){const p=VC.pcs[i];if(!p)return;delete VC.pcs[i];try{p.pc.close()}catch(e){}if(p.m)try{p.m.s.disconnect()}catch(e){}if(p.au)p.au.remove()}
 function peerMake(i,rid){peerKill(i);const pc=new RTCPeerConnection({iceServers:VC.ice||[{urls:'stun:stun.l.google.com:19302'}]});
  const p={pc,rid,q:VC.pend[i+':'+rid]||[],au:null};delete VC.pend[i+':'+rid];VC.pcs[i]=p;
  VC.stream.getTracks().forEach(t=>pc.addTrack(t,VC.stream));
  pc.onicecandidate=e=>{if(e.candidate)vsend(i,{k:'ice',sid:VC.id,tid:rid,c:e.candidate.toJSON()})};
- pc.ontrack=e=>{if(!p.au){p.au=document.createElement('audio');p.au.autoplay=true;p.au.setAttribute('playsinline','');$('#vaud').appendChild(p.au)}p.au.srcObject=e.streams[0];p.au.play().catch(()=>{})};
+ pc.ontrack=e=>{if(!p.au){p.au=document.createElement('audio');p.au.autoplay=true;p.au.setAttribute('playsinline','');$('#vaud').appendChild(p.au)}p.au.srcObject=e.streams[0];p.au.muted=!!VC.mute[(LOBBY.players||[])[i]];p.au.play().catch(()=>{});if(!p.m)p.m=vMeter(e.streams[0])};
  pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&VC.pcs[i]===p){peerKill(i);setTimeout(voiceSync,2000)}voiceUI()};
  return p}
 const flushIce=(p)=>p.q.splice(0).forEach(c=>p.pc.addIceCandidate(c).catch(()=>{}));
@@ -1459,16 +1495,31 @@ function voiceSync(){voiceUI();if(!VC.on||!ROOM)return;const L=VC.list;
  L.forEach((v,i)=>{if(i===ME)return;const p=VC.pcs[i];if(!v){if(p)peerKill(i);return}if(p&&p.rid!==v.id)peerKill(i);if(!VC.pcs[i]&&ME<i)peerCall(i,v.id)});
  Object.keys(VC.pcs).forEach(i=>{if(!L[i])peerKill(+i)})}
 async function voiceJoin(){if(!navigator.mediaDevices||!window.RTCPeerConnection){alert('Этот браузер не поддерживает голосовой чат');return}
- try{VC.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){alert('Нет доступа к микрофону. Разрешите микрофон для этого сайта в настройках браузера.');return}
+ try{VC.raw=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:{ideal:true},noiseSuppression:{ideal:true},autoGainControl:{ideal:true},voiceIsolation:{ideal:true},channelCount:{ideal:1}}})}catch(e){alert('Нет доступа к микрофону. Разрешите микрофон для этого сайта в настройках браузера.');return}
+ VC.stream=nsChain(VC.raw);clearInterval(VC.meterT);VC.meterT=setInterval(vMeters,120);
  VC.on=true;VC.mic=true;VC.id=hex(6);VC.busy=true;await api('/api/voice',{room:ROOM,token:TOKEN,on:true,vid:VC.id,mic:true});VC.busy=false;voiceSync()}
-function voiceLeave(){VC.on=false;Object.keys(VC.pcs).forEach(i=>peerKill(+i));VC.pend={};if(VC.stream)VC.stream.getTracks().forEach(t=>t.stop());VC.stream=null;if(ROOM)api('/api/voice',{room:ROOM,token:TOKEN,on:false});voiceUI()}
-function micToggle(){VC.mic=!VC.mic;if(VC.stream)VC.stream.getAudioTracks().forEach(t=>t.enabled=VC.mic);api('/api/voice',{room:ROOM,token:TOKEN,on:true,vid:VC.id,mic:VC.mic});voiceUI()}
-function voiceUI(){const el=$('#voice');if(!ROOM||!LOBBY||!LOBBY.players){el.style.display='none';return}el.style.display='flex';
- const L=VC.list||[],ins=L.map((v,i)=>v?i:-1).filter(i=>i>=0);
- const who=ins.map(i=>{const c=VC.on&&i!==ME&&!(VC.pcs[i]&&VC.pcs[i].pc.connectionState==='connected');return (L[i].mic?'🎤':'🔇')+' '+LOBBY.players[i]+(c?' (соединяемся…)':'')}).join(' · ');
- el.innerHTML=VC.on?`<button id="vmic" class="${VC.mic?'':'off'}">${VC.mic?'🎤 Микрофон вкл':'🔇 Микрофон выкл'}</button><button class="sec" id="vout">Выйти из чата</button><span class="vw">${who}</span>`
-  :`<button id="vin">🎧 Голосовой чат</button>${ins.length?'<span class="vw">'+who+'</span>':''}`;
- const b=(id,f)=>{const e=$(id);if(e)e.onclick=f};b('#vin',voiceJoin);b('#vout',voiceLeave);b('#vmic',micToggle)}
+function voiceLeave(){VC.on=false;Object.keys(VC.pcs).forEach(i=>peerKill(+i));VC.pend={};clearInterval(VC.gate);clearInterval(VC.meterT);VC.nodes.forEach(n=>{try{n.disconnect()}catch(e){}});VC.nodes=[];VC.selfDb=-100;
+ [VC.raw,VC.stream].forEach(s=>{if(s)s.getTracks().forEach(t=>t.stop())});VC.stream=VC.raw=null;if(ROOM)api('/api/voice',{room:ROOM,token:TOKEN,on:false});voiceUI()}
+function micToggle(){VC.mic=!VC.mic;[VC.raw,VC.stream].forEach(s=>{if(s)s.getAudioTracks().forEach(t=>t.enabled=VC.mic)});api('/api/voice',{room:ROOM,token:TOKEN,on:true,vid:VC.id,mic:VC.mic});voiceUI()}
+function voiceUI(){const el=$('#voice');if(!ROOM||!LOBBY||!LOBBY.players){el.style.display='none';el.classList.remove('open');return}el.style.display='block';
+ const L=VC.list||[],n=L.filter(Boolean).length;
+ const row=(nm,i)=>{const v=L[i],me=i===ME,c=VC.on&&v&&!me&&!(VC.pcs[i]&&VC.pcs[i].pc.connectionState==='connected'),mu=!!VC.mute[nm];
+  const st=!v?'не в чате':c?'соединяемся…':(v.mic?'🎤 микрофон вкл':'🔇 микрофон выкл')+(mu?' · вы его не слышите':'');
+  return `<div class="vr" data-vi="${i}">${pawnC(pcol(i),30)}<span class="vnm"><b>${vesc(nm)}${me?' (вы)':''}</b><small>${st}</small></span>${me?'':`<button data-vm="${i}" class="${mu?'off':''}" title="${mu?'Включить звук игрока':'Выключить звук игрока'}">${mu?'🔇':'🔊'}</button>`}</div>`};
+ el.innerHTML=`<div class="vtab" id="vtab" title="Игроки и звук">🎧<span class="vn">${n}</span>${VC.on?(VC.mic?'🎤':'🔇'):''}</div>`
+  +`<div class="vpan"><div class="vh">Игроки и звук<button id="vx" title="Закрыть">✕</button></div><div class="vlist">${LOBBY.players.map(row).join('')}</div><div class="vbot">`
+  +(VC.on?`<button id="vmic" class="vmic ${VC.mic?'':'off'}">${VC.mic?'🎤 Мой микрофон включён':'🔇 Мой микрофон выключен'}</button><button class="sec" id="vns">Шумоподавление: ${NSM[VC.ns].n}</button><button class="sec" id="vout">Выйти из голосового чата</button>`
+   :`<button id="vin" class="vmic">🎧 Войти в голосовой чат</button>`)+`</div></div>`;
+ const b=(id,f)=>{const e=$(id);if(e)e.onclick=f};b('#vin',voiceJoin);b('#vout',voiceLeave);b('#vmic',micToggle);b('#vtab',()=>vopen(true));b('#vx',()=>vopen(false));
+ b('#vns',()=>{const k=Object.keys(NSM);VC.ns=k[(k.indexOf(VC.ns)+1)%k.length];LS.set('rtr_ns',VC.ns);voiceUI()});
+ el.querySelectorAll('[data-vm]').forEach(e=>e.onclick=()=>{const nm=LOBBY.players[+e.dataset.vm];if(VC.mute[nm])delete VC.mute[nm];else VC.mute[nm]=1;LS.set('rtr_vmute',VC.mute);vmuteApply();voiceUI()});
+ vMeters()}
+// панель выдвигается свайпом влево от язычка и закрывается свайпом вправо или нажатием мимо неё
+(function(){const el=$('#voice');let x0=null,y0=0,tab=false;
+ el.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY;tab=!!e.target.closest('.vtab')},{passive:true});
+ el.addEventListener('touchmove',e=>{if(x0==null)return;const t=e.touches[0],dx=t.clientX-x0,dy=t.clientY-y0;if(Math.abs(dx)<35||Math.abs(dx)<Math.abs(dy))return;if(tab&&dx<0)vopen(true);else if(!tab&&dx>0)vopen(false);x0=null},{passive:true});
+ el.addEventListener('touchend',()=>{x0=null},{passive:true});
+ document.addEventListener('pointerdown',e=>{if(el.classList.contains('open')&&!el.contains(e.target))vopen(false)},true)})();
 
 boot();
 </script></body></html>
