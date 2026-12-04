@@ -564,3 +564,89 @@ test('Crash: сразу после покупки владелец бросае�
   assert.equal(c.roll, 5); assert.equal(s.phase, 'move'); assert.notEqual(s.current, p);
   assert.equal(repairCosts(s, p)[id], s.catalog[id].repair.die_5_6);
 });
+
+// пропуск хода: не выбрал шаги — ход играется сам; 3 пропуска подряд — выбывает
+import { afkMark } from './game-engine.js';
+const afkRound = (s) => { // таймаут выбора шагов + доигрывание хода, как на сервере
+  const t = s.turn; let r = afkMark(s); assert.ok(r.ok, r.error); s = r.state;
+  for (let g = 0; g < 30 && s.phase !== 'over' && s.turn === t; g++) { r = timeoutStep(s); assert.ok(r.ok, r.error); s = r.state; }
+  return s;
+};
+test('пропуск хода: ход доигрывается сам, на третьем пропуске подряд игрок выбывает', () => {
+  let s = mk(3); const a = s.current;
+  const others = (st) => { while (st.current !== a) { st.players[st.current].afk = 0; st = afkRound(st); } return st; };
+  for (let k = 1; k <= 2; k++) {
+    s = others(s); s = afkRound(s);
+    assert.equal(s.players[a].afk, k); assert.equal(s.players[a].eliminated, false); assert.notEqual(s.current, a);
+  }
+  s = others(s); s = afkRound(s);
+  assert.equal(s.players[a].eliminated, true); assert.equal(s.players[a].cars.length, 0);
+  assert.notEqual(s.current, a); assert.notEqual(s.phase, 'over'); // двое остальных продолжают
+});
+test('пропуск хода: в игре на двоих выбывший оставляет победу второму', () => {
+  let s = mk(2); const a = s.current; s.players[a].afk = 2;
+  s = afkRound(s);
+  assert.equal(s.players[a].eliminated, true); assert.equal(s.phase, 'over'); assert.equal(s.winner, 1 - a);
+});
+
+test('отзывная кампания: для Family карты нет; машина с дефектом «продать сразу» чинится, дефект уходит в колоду', () => {
+  let s = at(mk(2), 'lottery'); const p = s.current;
+  for (let seed = 1; seed <= 20; seed++) { // колода лотереи собирается из шаблона заново: ни в одной раздаче нет отзыва Family
+    let t = at(mk(2, { seed }), 'lottery'); t.lotteryDeck = []; t = ok(t, { type: 'lottery' });
+    assert.ok(!(t.lotteryDeck || []).some((c) => c.kind === 'recall' && c.deck === 'family'));
+  }
+  const bad = { deck: 'vedro', kind: 'unrepairable', name: 'Распил' };
+  s.players[p].cars = [car(s, 'vedro-1', false, bad)];
+  const before = s.defectDecks.vedro.length;
+  s.lotteryDeck = [{ kind: 'recall', deck: 'vedro' }];
+  s = ok(s, { type: 'lottery' });
+  const c = s.players[p].cars.find((x) => x.id === 'vedro-1');
+  assert.ok(c, 'машина осталась у игрока'); assert.equal(c.repaired, true); assert.equal(c.defect, null);
+  assert.equal(s.defectDecks.vedro.length, before + 1);
+});
+
+// аукцион: перебить ставку никому не по карману — аукцион «завис» и закрывается по таймеру (5 с) за лидером;
+// у объявившего нет денег даже на старт — машину выставляют для остальных, без ставок она уходит в колоду
+import { auctionStuck, auctionCanBid } from './game-engine.js';
+test('аукцион: нет денег у остальных — завис и закрывается за лидером; без ставок машина уходит в колоду', () => {
+  let s = mk(3); const a = s.current, card = 'vedro-1';
+  s.phase = 'buy'; s.pending = { cardId: card, deck: 'vedro' }; s.decks.vedro.unshift(card);
+  const start = s.catalog[card].auction_start;
+  for (const q of s.players) q.cash = q.id === a ? 5000 : start; // остальным не хватает на +100
+  s = ok(s, { type: 'auction_start', amount: start });
+  assert.equal(auctionStuck(s), true);
+  for (const q of s.players) assert.equal(auctionCanBid(s, q.id), false);
+  const r = applyAction(s, { type: 'auction_close' }); assert.ok(r.ok, r.error);
+  assert.ok(r.state.players[a].cars.some((c) => c.id === card));
+
+  let t = mk(3); const b = t.current;
+  t.phase = 'buy'; t.pending = { cardId: card, deck: 'vedro' }; t.decks.vedro.unshift(card);
+  t.players[b].cash = 0;
+  t = ok(t, { type: 'auction_start' });             // выставил для других
+  assert.equal(t.auction.bidder, null);
+  const other = (b + 1) % 3;
+  assert.equal(auctionCanBid(t, other), true); assert.equal(auctionCanBid(t, b), false);
+  for (const q of t.players) if (q.id !== b) q.cash = 0;
+  assert.equal(auctionStuck(t), true);
+  const z = applyAction(t, { type: 'auction_close' }); assert.ok(z.ok, z.error);
+  assert.equal(z.state.decks.vedro.at(-1), card); assert.ok(!z.state.players.some((q) => q.cars.some((c) => c.id === card)));
+});
+test('аукцион: выбывший (занявший место) игрок ставить не может', () => {
+  let s = mk(3); const a = s.current, card = 'vedro-1';
+  s.phase = 'buy'; s.pending = { cardId: card, deck: 'vedro' }; s.decks.vedro.unshift(card);
+  const done = (a + 1) % 3; s.players[done].eliminated = true; s.players[done].finished = 1; s.players[done].cash = 99999;
+  s = ok(s, { type: 'auction_start', amount: s.catalog[card].auction_start });
+  assert.equal(auctionCanBid(s, done), false);
+});
+test('аукцион: если перебить некому, машина уходит тому, чья ставка последняя (не обязательно объявившему)', () => {
+  let s = mk(3); const a = s.current, b = (a + 1) % 3, c = (a + 2) % 3, card = 'vedro-1';
+  s.phase = 'buy'; s.pending = { cardId: card, deck: 'vedro' }; s.decks.vedro.unshift(card);
+  const start = s.catalog[card].auction_start;
+  s.players[a].cash = start; s.players[b].cash = start + 300; s.players[c].cash = 0;
+  s = ok(s, { type: 'auction_start', amount: start });
+  s = ok(s, { type: 'bid', player: b, amount: start + 300 });     // у объявившего на +100 уже нет денег
+  assert.equal(auctionStuck(s), true);
+  const r = applyAction(s, { type: 'auction_close' }); assert.ok(r.ok, r.error);
+  assert.ok(r.state.players[b].cars.some((x) => x.id === card)); assert.equal(r.state.players[b].cash, 0);
+  assert.ok(!r.state.players[a].cars.some((x) => x.id === card));
+});

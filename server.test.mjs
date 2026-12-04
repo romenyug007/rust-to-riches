@@ -110,3 +110,47 @@ test('ник: закрепляется за устройством, заняты
   const r = await post('/api/nick', { nick: 'Гонщик', device: d2 });
   assert.equal(r.status, 409); assert.equal(r.suggest, 'Гонщик2');
 });
+
+test('быстрая игра до 4: подбор в одну комнату, старт по таймеру сбора, выход из лобби, без голосового чата', async () => {
+  const a = await post('/api/quick', { name: 'Кира', size: 4 });
+  const b = await post('/api/quick', { name: 'Лев', size: 4 });
+  assert.equal(a.status, 200, a.error); assert.equal(b.room, a.room);
+  const c = await post('/api/quick', { name: 'Мила', size: 4 });
+  assert.equal(c.room, a.room);
+  assert.equal((await post('/api/join', { room: a.room, name: 'Чужой' })).status, 400);       // по коду не попасть
+  assert.equal((await post('/api/start', { room: a.room, token: a.token })).status, 400);     // вручную не стартует
+  assert.equal((await post('/api/voice', { room: a.room, token: a.token, on: true, vid: 'abcdef12' })).status, 400);
+  assert.equal((await post('/api/leave', { room: a.room, token: c.token })).status, 200);     // Мила передумала
+  const s = sse(a.room, a.token);
+  const lob = await s.until((d) => d.phase === 'lobby');
+  assert.equal(lob.mode, 'q4'); assert.deepEqual(lob.players, ['Кира', 'Лев']);
+  const g = await s.until((d) => d.phase === 'game', 5000);                                   // 30 с × 0.03 — старт сам
+  assert.equal(g.state.players.length, 3);                                                     // двое людей + игрок-бот
+  assert.match(g.players[2], /^Player\d{6}$/);
+  assert.ok(!('bot' in g) && !JSON.stringify(g).includes('"bot"'));                          // что это бот, клиенту не видно
+  s.close();
+});
+test('один человек в подборе: через время сбора к нему добавляются 2 бота, и они сами ходят', async () => {
+  const a = await post('/api/quick', { name: 'Одиночка', size: 6 });
+  const s = sse(a.room, a.token);
+  const g = await s.until((d) => d.phase === 'game', 6000);
+  assert.equal(g.state.players.length, 3);
+  const room = rooms.get(a.room), t0 = room.state.turn;
+  // доводим игру: человек не ходит (таймер), боты ходят сами; через пару секунд ходов должно стать больше
+  await new Promise((r) => setTimeout(r, 6000));
+  assert.ok(room.state.turn >= t0 + 4, 'боты делают ходы');
+  s.close();
+});
+test('имя по умолчанию: Player и шесть цифр, по очереди', async () => {
+  const x = await post('/api/autonick', {}), y = await post('/api/autonick', {});
+  assert.match(x.nick, /^Player\d{6}$/); assert.match(y.nick, /^Player\d{6}$/);
+  assert.ok(Number(y.nick.slice(6)) > Number(x.nick.slice(6)));
+});
+test('быстрая игра до 6: шестой игрок — старт сразу', async () => {
+  const names = ['Н1', 'Н2', 'Н3', 'Н4', 'Н5', 'Н6'], r = [];
+  for (const n of names) r.push(await post('/api/quick', { name: n, size: 6 }));
+  assert.ok(r.every((x) => x.room === r[0].room));
+  assert.ok(rooms.get(r[0].room).state, 'игра началась сразу, как собрались шестеро');
+  const n7 = await post('/api/quick', { name: 'Н7', size: 6 });
+  assert.notEqual(n7.room, r[0].room);
+});

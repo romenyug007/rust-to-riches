@@ -184,3 +184,16 @@ test('выбывший игрок пропускается в ходах и ау
   assert.notEqual(s.phase, 'over'); // остались двое
   for (let i = 0; i < 6; i++) { s = timeoutTurn(s).state; assert.notEqual(s.current, b); }
 });
+
+test('долг можно вернуть в любой момент — и в чужой ход', () => {
+  const cards = JSON.parse(fs.readFileSync(new URL('./cards.json', import.meta.url)));
+  const s = createGame({ names: ['A', 'B', 'C'], seed: 3, cards });
+  const b = (s.current + 1) % 3;
+  s.loans.push({ id: 77, lender: s.current, borrower: b, principal: 500, startRound: s.round });
+  s.players[b].cash = 2000;
+  assert.notEqual(s.current, b);
+  const info = loanInfo(s, b).repayable[0];
+  assert.equal(info.canPay, true);
+  const r = applyAction(s, { type: 'repay_loan', player: b, loanId: 77 });
+  assert.ok(r.ok, r.error); assert.equal(r.state.loans.length, 0);
+});

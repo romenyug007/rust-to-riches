@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import * as E from './game-engine.js';
+import { botAction } from './bot.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const CARDS = JSON.parse(fs.readFileSync(path.join(dir, 'cards.json'), 'utf8'));
@@ -25,7 +26,7 @@ const code = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c; do { c = Array
 // ---------- таймеры (те же правила, что в интерфейсе) ----------
 const tkey = (s) => s.phase === 'move' ? 'm' + s.turn : s.phase === 'auction' ? 'a' + s.auction.bid + '/' + s.auction.bidder
   : s.phase === 'race_join' ? 'r' + s.turn : s.phase === 'race_roll' ? 'g' + s.turn + '/' + s.race.queue[0] + '/' + s.race.round : s.phase === 'loan' ? 'l' : s.phase === 'swap_offer' ? 'o' + s.turn : s.phase === 'crash_roll' ? 'c' + s.turn + '/' + s.crashRoll.carId : 't' + s.turn;
-const secs = (k) => ({ m: E.MOVE_SECONDS, a: E.AUCTION_SECONDS, r: E.RACE_JOIN_SECONDS, g: E.RACE_ROLL_SECONDS, c: E.RACE_ROLL_SECONDS, l: E.LOAN_SECONDS, o: E.LOAN_SECONDS }[k[0]] ?? E.ACT_SECONDS);
+const secs = (k, s) => k[0] === 'a' && s && E.auctionStuck(s) ? E.AUCTION_STUCK_SECONDS : ({ m: E.MOVE_SECONDS, a: E.AUCTION_SECONDS, r: E.RACE_JOIN_SECONDS, g: E.RACE_ROLL_SECONDS, c: E.RACE_ROLL_SECONDS, l: E.LOAN_SECONDS, o: E.LOAN_SECONDS }[k[0]] ?? E.ACT_SECONDS);
 function arm(room, pause = 0) {
   const s = room.state;
   if (s.phase === 'over') { room.deadline = 0; return; }
@@ -33,7 +34,7 @@ function arm(room, pause = 0) {
   if (k === room.key) return;
   if (k === 'l') room.paused = { key: room.key, left: room.deadline - Date.now() };
   if (room.key === 'l' && room.paused && room.paused.key === k) room.deadline = Date.now() + room.paused.left;
-  else room.deadline = Date.now() + (secs(k) * 1000 + pause) * SCALE; // пока все смотрят карты/кубики — отсчёт не идёт
+  else room.deadline = Date.now() + (secs(k, s) * 1000 + pause) * SCALE; // пока все смотрят карты/кубики — отсчёт не идёт
   room.key = k;
 }
 function doTimeout(room) {
@@ -41,7 +42,10 @@ function doTimeout(room) {
   const take = (r) => { if (!r.ok) return false; evs.push(...(r.state.log || [])); room.state = r.state; return true; };
   let ok;
   if (s.phase === 'loan') ok = take(E.applyAction(s, { type: 'loan_cancel', player: s.loanReq.borrower }));
-  else if (s.phase === 'move') ok = take(E.timeoutStep(s));
+  else if (s.phase === 'move') { // не выбрал шаги: пропуск хода — ход играется сам (шаг + такси), 3 пропуска подряд — выбывает
+    const t = s.turn; ok = take(E.afkMark(s));
+    for (let g = 0; ok && g < 30 && room.state.phase !== 'over' && room.state.turn === t; g++) if (!take(E.timeoutStep(room.state))) ok = false;
+  }
   else if (s.phase === 'auction') ok = take(E.applyAction(s, { type: 'auction_close' }));
   else if (s.phase === 'race_roll') ok = take(E.timeoutStep(s));
   else if (s.phase === 'race_join') ok = take(E.applyAction(s, { type: 'race_close' }));
@@ -62,7 +66,7 @@ function mask(s) { // клиент не видит порядок колод: т
   return v;
 }
 function payload(room, seat, events, full) {
-  const base = { room: room.code, me: seat, host: 0, players: room.seats.map((x) => x.name), colors: room.seats.map((x) => x.color), goals: room.seats.map((x) => x.goal || null), voice: voiceOf(room), ice: ICE };
+  const base = { room: room.code, mode: room.mode || 'friends', size: room.size || 6, gatherLeft: room.state ? 0 : Math.max(0, (room.gatherUntil || 0) - Date.now()), me: seat, host: 0, players: room.seats.map((x) => x.name), colors: room.seats.map((x) => x.color), goals: room.seats.map((x) => x.goal || null), voice: voiceOf(room), ice: ICE };
   if (!room.state) return { ...base, phase: 'lobby' };
   return { ...base, phase: 'game', state: mask(room.state), events, deadline: room.deadline, now: Date.now(), key: room.key, catalog: full ? room.state.catalog : undefined };
 }
@@ -71,7 +75,32 @@ function broadcast(room, events = [], full = false) {
   room.touched = Date.now();
   for (const [seat, set] of room.clients) for (const res of set) send(res, payload(room, seat, events, full));
 }
-function changed(room, evs) { arm(room, E.eventPause(evs)); broadcast(room, evs); }
+function changed(room, evs) { arm(room, E.eventPause(evs)); botWait(room, evs); broadcast(room, evs); }
+// ---------- боты: ходят сами, с паузой как у человека ----------
+const botWait = (room, evs = []) => { room.botAt = Date.now() + (E.eventPause(evs) + 900 + Math.random() * 1700) * SCALE; };
+function botStep(room) {
+  const s = room.state;
+  for (let i = 0; i < room.seats.length; i++) {
+    if (!room.seats[i].bot) continue;
+    const mem = room.botMem[i] || (room.botMem[i] = { auc: {} });
+    let a; try { a = botAction(s, i, mem); } catch { a = null; }
+    if (!a) continue;
+    const r = E.applyAction(s, { ...a, player: i });
+    if (r.ok) { room.state = r.state; changed(room, r.events); return; }
+  }
+  room.botAt = Date.now() + 600; // боту сейчас делать нечего — заглянем позже (не успеет — сработает таймер)
+}
+// имена: Player000001, Player000002… — по очереди; боты берут свободное имя так же, как люди
+let playerNo = 0;
+function nextPlayerName(taken = () => false) {
+  for (;;) { const n = 'Player' + String(++playerNo).padStart(6, '0'); if (!nicks.has(n.toLowerCase()) && !taken(n)) return n; }
+}
+function addBots(room, upTo) {
+  while (room.seats.length < upTo) {
+    const name = nextPlayerName((n) => room.seats.some((x) => x.name.toLowerCase() === n.toLowerCase()));
+    room.seats.push({ name, token: randomBytes(12).toString('hex'), color: freePawn(room), bot: true });
+  }
+}
 
 // ---------- HTTP ----------
 const html = () => { const p = path.join(dir, 'public', 'index.html'); return fs.readFileSync(fs.existsSync(p) ? p : path.join(dir, 'index.html')); };
@@ -80,7 +109,7 @@ function body(req) {
 }
 const json = (res, code, o) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); };
 const seatOf = (room, token) => room.seats.findIndex((x) => x.token === token);
-const PAWNS = ['red', 'blue', 'green', 'yellow', 'black', 'white']; // цвета человечков
+const PAWNS = ['yellow', 'blue', 'green', 'white', 'red', 'black']; // смайлики: улыбка, подмигивает, язык, угрюмый, злой, с рожками
 const freePawn = (room) => PAWNS.find((c) => !room.seats.some((x) => x.color === c));
 // никнеймы: один ник — одно устройство (хранится в памяти сервера, пропадает при перезапуске)
 const nicks = new Map();
@@ -90,6 +119,32 @@ function suggestNick(nick, taken) {
   return nick.slice(0, 11) + Math.floor(Math.random() * 1e5);
 }
 const nickTaken = (device) => (c) => { const d = nicks.get(c.toLowerCase()); return d && d !== device; };
+// ---------- режимы: «до 4», «до 6» (подбор случайных игроков) и «с друзьями» (комната по коду) ----------
+const GATHER_MS = { 4: 30000, 6: 60000 }; // сколько ждём игроков: до 4 — 30 с, до 6 — минута
+function startGame(room, goalHint) {
+  const goals = room.seats.filter((x) => x.goal).map((x) => x.goal);
+  const goal = goals.length ? Math.min(...goals) : (E.GOALS.includes(Number(goalHint)) ? Number(goalHint) : 30000);
+  room.state = E.createGame({ names: room.seats.map((x) => x.name), goal, seed: Date.now() % 2147483647, cards: CARDS });
+  room.botMem = {}; botWait(room, [{ type: 'game_start' }]);
+  arm(room); broadcast(room, [{ type: 'game_start', first: room.state.current }], true);
+}
+function removeSeat(room, i) { // игрок ушёл из лобби до начала игры: места сдвигаются
+  for (const r of room.clients.get(i) || []) { try { send(r, { left: 1 }); r.end(); } catch {} }
+  room.seats.splice(i, 1);
+  const m = new Map();
+  for (const [k, v] of room.clients) if (k !== i) m.set(k > i ? k - 1 : k, v);
+  room.clients = m;
+  if (!room.seats.length) { rooms.delete(room.code); return; }
+  broadcast(room);
+}
+function gatherTick(room, now) {
+  if (room.state || !room.size || room.mode === 'friends') return;
+  if (room.seats.length >= room.size) return startGame(room);
+  if (now >= room.gatherUntil) { // время сбора вышло: людей меньше трёх — добавляем игроков-ботов до трёх и стартуем
+    addBots(room, Math.min(3, room.size));
+    return startGame(room);
+  }
+}
 const FORBIDDEN = new Set(['auction_close']); // закрывает аукцион только сервер по таймеру
 
 const server = http.createServer(async (req, res) => {
@@ -110,12 +165,18 @@ const server = http.createServer(async (req, res) => {
       req.on('close', () => {
         clearInterval(ka); room.clients.get(seat)?.delete(res);
         // вкладка закрыта и не вернулась за 15 с — убираем игрока из голосового чата
-        setTimeout(() => { if (!room.clients.get(seat)?.size && room.seats[seat]?.voice) { room.seats[seat].voice = null; sendVoice(room); } }, 15000).unref();
+        const tok = room.seats[seat]?.token;
+        setTimeout(() => {
+          const i = room.seats.findIndex((x) => x.token === tok); if (i < 0 || room.clients.get(i)?.size) return;
+          if (room.seats[i].voice) { room.seats[i].voice = null; sendVoice(room); }
+          if (!room.state && room.mode !== 'friends' && rooms.has(room.code)) removeSeat(room, i); // ушёл из подбора — освобождаем место
+        }, 15000).unref();
       });
       return;
     }
     if (req.method !== 'POST') return json(res, 404, { error: 'not found' });
     const b = await body(req);
+    if (url.pathname === '/api/autonick') return json(res, 200, { nick: nextPlayerName() }); // имя по умолчанию для нового игрока
     if (url.pathname === '/api/nick') { // проверить и закрепить ник за устройством
       const nick = clean(b.nick); if (!nick) return json(res, 400, { error: 'Введите никнейм' });
       if (!devOk(b.device)) return json(res, 400, { error: 'Неверное устройство' });
@@ -127,15 +188,33 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/create') {
       if (rooms.size >= MAX_ROOMS) return json(res, 503, { error: 'Сервер занят, попробуйте позже' });
       const name = clean(b.name); if (!name) return json(res, 400, { error: 'Введите имя' });
-      const room = { code: code(), seats: [{ name, token: randomBytes(12).toString('hex'), color: PAWNS.includes(b.color) ? b.color : 'red' }], state: null, clients: new Map(), key: '', deadline: 0, touched: Date.now() };
+      const room = { code: code(), mode: 'friends', size: 6, seats: [{ name, token: randomBytes(12).toString('hex'), color: PAWNS.includes(b.color) ? b.color : PAWNS[0] }], state: null, clients: new Map(), key: '', deadline: 0, touched: Date.now() };
       rooms.set(room.code, room);
       return json(res, 200, { room: room.code, token: room.seats[0].token, seat: 0 });
+    }
+    if (url.pathname === '/api/quick') { // быстрая игра: подсаживаем в открытый сбор или открываем новый
+      const size = Number(b.size); if (!GATHER_MS[size]) return json(res, 400, { error: 'Неверный режим' });
+      const name = clean(b.name); if (!name) return json(res, 400, { error: 'Введите имя' });
+      const sameName = (r) => r.seats.some((x) => x.name.toLowerCase() === name.toLowerCase());
+      let room = [...rooms.values()].find((r) => r.mode === 'q' + size && !r.state && r.seats.length < size && !sameName(r));
+      if (!room) {
+        if (rooms.size >= MAX_ROOMS) return json(res, 503, { error: 'Сервер занят, попробуйте позже' });
+        room = { code: code(), mode: 'q' + size, size, gatherUntil: Date.now() + GATHER_MS[size] * SCALE, seats: [], state: null, clients: new Map(), key: '', deadline: 0, touched: Date.now() };
+        rooms.set(room.code, room);
+      }
+      const token = randomBytes(12).toString('hex');
+      const color = PAWNS.includes(b.color) && !room.seats.some((x) => x.color === b.color) ? b.color : freePawn(room);
+      room.seats.push({ name, token, color });
+      broadcast(room); const seat = room.seats.length - 1;
+      gatherTick(room, Date.now()); // собрались все — старт сразу
+      return json(res, 200, { room: room.code, token, seat });
     }
     const room = rooms.get(String(b.room || '').toUpperCase());
     if (!room) return json(res, 404, { error: 'Комната не найдена' });
     if (url.pathname === '/api/join') {
       const name = clean(b.name); if (!name) return json(res, 400, { error: 'Введите имя' });
       if (room.state) return json(res, 400, { error: 'Игра уже началась' });
+      if (room.mode && room.mode !== 'friends') return json(res, 400, { error: 'Это комната быстрой игры — в неё попадают через подбор' });
       if (room.seats.length >= 6) return json(res, 400, { error: 'В комнате уже 6 игроков' });
       const inRoom = (c) => room.seats.some((x) => x.name.toLowerCase() === c.toLowerCase());
       if (inRoom(name)) return json(res, 409, { error: 'В этой комнате уже есть игрок «' + name + '»', suggest: suggestNick(name, inRoom) });
@@ -147,7 +226,12 @@ const server = http.createServer(async (req, res) => {
     }
     const seat = seatOf(room, b.token);
     if (seat < 0) return json(res, 403, { error: 'Нет доступа' });
+    if (url.pathname === '/api/leave') { // выйти из лобби до начала игры
+      if (!room.state) removeSeat(room, seat);
+      return json(res, 200, { ok: true });
+    }
     if (url.pathname === '/api/voice') { // войти/выйти из голосового чата, микрофон вкл/выкл
+      if (b.on && room.mode && room.mode !== 'friends') return json(res, 400, { error: 'Голосовой чат — только в игре с друзьями' });
       if (b.on) {
         if (typeof b.vid !== 'string' || !/^[a-f0-9]{8,24}$/.test(b.vid)) return json(res, 400, { error: 'Неверный голосовой сеанс' });
         room.seats[seat].voice = { id: b.vid, mic: !!b.mic };
@@ -175,20 +259,21 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (url.pathname === '/api/start') {
+      if (room.mode && room.mode !== 'friends') return json(res, 400, { error: 'Быстрая игра стартует сама, когда соберутся игроки' });
       if (seat !== 0) return json(res, 403, { error: 'Начать может только создатель комнаты' });
       if (room.state) return json(res, 400, { error: 'Игра уже идёт' });
       if (room.seats.length < 2) return json(res, 400, { error: 'Нужно минимум 2 игрока' });
-      room.state = E.createGame({ names: room.seats.map((x) => x.name), goal: room.seats.some((x) => x.goal) ? Math.min(...room.seats.filter((x) => x.goal).map((x) => x.goal)) : (E.GOALS.includes(Number(b.goal)) ? Number(b.goal) : 30000), seed: Date.now() % 2147483647, cards: CARDS });
-      arm(room); broadcast(room, [{ type: 'game_start', first: room.state.current }], true);
+      startGame(room, b.goal);
       return json(res, 200, { ok: true });
     }
     if (url.pathname === '/api/action') {
       if (!room.state) return json(res, 400, { error: 'Игра не началась' });
       const a = b.action;
       if (!a || typeof a.type !== 'string' || FORBIDDEN.has(a.type)) return json(res, 400, { error: 'Неверное действие' });
-      if (a.type === 'race_close' && seat !== room.state.current) return json(res, 400, { error: 'Гонку начинает организатор' });
+      if (a.type === 'race_close') return json(res, 400, { error: 'Гонка стартует сама, когда выйдет время' }); // 15 с даются всем на вступление
       const r = E.applyAction(room.state, { ...a, player: seat });
       if (!r.ok) return json(res, 400, { error: r.error });
+      if (r.state.players[seat]) r.state.players[seat].afk = 0; // игрок сам что-то сделал — счётчик пропусков обнуляется
       room.state = r.state; changed(room, r.events);
       return json(res, 200, { ok: true });
     }
@@ -201,6 +286,8 @@ const tick = setInterval(() => {
   for (const [c, room] of rooms) {
     if (now - room.touched > ROOM_TTL_MS) { rooms.delete(c); continue; }
     if (room.state && room.state.phase !== 'over' && room.deadline && now > room.deadline) doTimeout(room);
+    gatherTick(room, now);
+    if (room.state && room.state.phase !== 'over' && room.botAt && now >= room.botAt && room.seats.some((x) => x.bot)) botStep(room);
   }
 }, 250);
 tick.unref();

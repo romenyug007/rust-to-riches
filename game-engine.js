@@ -18,6 +18,7 @@ const round10 = (x) => Math.round(x / 10) * 10;
 export const MOVE_COST = [null, 0, 0, 300, 600, 1000, 3000, 10000]; // индекс = число шагов
 export const START_CASH = 1500;
 export const GOALS = [30000, 50000, 100000, 200000];
+export const STEP_MS = 380; // один шаг фишки по полю (анимация)
 // сколько миллисекунд все смотрят на карты и кубики после хода (в это время таймер стоит)
 export function eventPause(evs) {
   let ms = 0;
@@ -25,15 +26,18 @@ export function eventPause(evs) {
     if (['race_roll', 'race_reroll', 'taxi', 'theft_roll'].includes(e.type) || (e.type === 'repair_roll' && e.die)) ms += 2600;
     if (e.type === 'car_gained') ms = Math.max(ms, 0) + 1500;
     if (e.type === 'lottery' || e.type === 'inspection') ms += 4000;
+    if (e.type === 'moved' && e.from != null) ms += STEP_MS * (((e.to - e.from + BOARD.length) % BOARD.length) || BOARD.length) + 700; // фишка идёт по клеткам
   }
   if (evs && evs.some((e) => e.type === 'car_gained')) ms += 3000;
   return Math.min(ms, 15000);
 }
 export const RACE_POT = 1000;
 export const MOVE_SECONDS = 30;      // выбор числа шагов
+export const AFK_LIMIT = 3;         // столько своих ходов подряд пропустил — выбывает из игры
 export const ACT_SECONDS = 60;       // решение: что купить / активировать / гонка
 export const AUCTION_SECONDS = 30;   // новый отсчёт после каждой ставки
-export const RACE_JOIN_SECONDS = 30; // окно присоединения к гонке
+export const AUCTION_STUCK_SECONDS = 5; // перебить ставку никому не по карману — аукцион показывается 5 с и закрывается сам
+export const RACE_JOIN_SECONDS = 15; // окно присоединения к гонке: вызванный уже в гонке, остальные 15 с решают, потом старт сам
 export const RACE_ROLL_SECONDS = 15; // каждый участник гонки сам бросает куб; не бросил — бросается автоматически
 export const LOAN_SECONDS = 15;      // окно ответа на запрос займа (не входит в 30 с хода)
 export const LOAN_RATE_LATE = 0.2;  // с 5-го круга проценты начисляются по 20% за круг
@@ -51,7 +55,7 @@ const INSPECT_TEMPLATE = [
 const LOTTERY_TEMPLATE = [
   { kind: 'win', amount: 100 }, { kind: 'win', amount: 500 }, { kind: 'win', amount: 1000 },
   { kind: 'buyer' }, { kind: 'insurance' }, { kind: 'dps' }, { kind: 'evac' }, { kind: 'tire' },
-  { kind: 'birthday' }, ...CLASS_DECKS.map((deck) => ({ kind: 'recall', deck })), { kind: 'lux_tax' }, { kind: 'expo' },
+  { kind: 'birthday' }, ...CLASS_DECKS.filter((d) => d !== 'family').map((deck) => ({ kind: 'recall', deck })), // Family и так всегда отремонтирована — отзыва для неё нет { kind: 'lux_tax' }, { kind: 'expo' },
 ];
 
 class Illegal extends Error {}
@@ -175,7 +179,7 @@ function repairCost(s, car, p = ownerOf(s, car)) {
   return cost;
 }
 // цена продажи: целая — по карте (Family — с ростом), неотремонтированная — 50%, неремонтируемая — аукционная
-function sellPrice(s, car, p = ownerOf(s, car)) {
+export function sellPrice(s, car, p = ownerOf(s, car)) {
   const card = s.catalog[car.id];
   if (car.defect && car.defect.kind === 'unrepairable') return card.auction_start;
   let price = card.sell * (card.deck === 'family' ? 1 + FAMILY_STEP * (car.fam || 0) : 1);
@@ -187,7 +191,7 @@ function sellPrice(s, car, p = ownerOf(s, car)) {
 const isBroken = (c) => !c.repaired && !c.buyer && !(c.defect && c.defect.kind === 'buyer');
 const alive = (s) => s.players.filter((p) => !p.eliminated);
 const hasDebt = (s, p) => s.loans.some((l) => l.borrower === p.id);
-function carValue(s, car) { // оценка машины при взыскании долга: цена продажи, за вычетом ремонта, если он нужен
+export function carValue(s, car) { // оценка машины при взыскании долга: цена продажи, за вычетом ремонта, если он нужен
   const k = s.catalog[car.id];
   if (car.repaired || car.sellAsRepaired || (car.defect && car.defect.kind === 'buyer')) return k.sell;
   if (car.defect && car.defect.kind === 'unrepairable') return k.auction_start;
@@ -200,12 +204,12 @@ const loanInterest = (s, l) => { // 10% за каждый из первых 4 к
 };
 const loanDue = (s, l) => l.principal + loanInterest(s, l);
 
-function eliminate(s, p, lenderId) {
+function eliminate(s, p, lenderId, reason = 'loan_default') {
   const lender = s.players[lenderId];
   if (lender && (!lender.eliminated || lender.finished)) lender.cash += p.cash;
   p.cars.forEach((c) => toBottom(s, c)); p.cash = 0; p.cars = []; p.eliminated = true; p.pos = -1;
   s.loans = s.loans.filter((l) => l.borrower !== p.id && l.lender !== p.id);
-  ev(s, { type: 'eliminated', player: p.id, reason: 'loan_default', lender: lenderId });
+  ev(s, { type: 'eliminated', player: p.id, reason, lender: lenderId });
 }
 // в начале хода должника: 5-й круг — красное предупреждение; 6-й круг — забирают машину,
 // не дешевле долга с процентами (с учётом ремонта); нет подходящей — платит ×2 от займа; нет денег — проигрыш
@@ -307,6 +311,7 @@ export function applyAction(state, action) {
     } else {
       if (!p || p.eliminated) fail('Игрок выбыл');
       if (tp === 'loan_accept') { if (s.phase !== 'loan') fail('Нет запроса займа'); }
+      else if (tp === 'repay_loan') { /* долг можно вернуть в любой момент — и в чужой ход */ }
       else if (['bid', 'auction_pass', 'race_join', 'race_skip'].includes(tp) && ['auction', 'race_join'].includes(s.phase)) { /* открытые фазы */ }
       else if (action.player !== actor(s)) fail('Сейчас не ваш ход');
     }
@@ -359,7 +364,6 @@ const LOAN_ACTIONS = {
     s.phase = s.loanReturn; s.loanReq = s.loanReturn = null;
   },
   repay_loan(s, p, a) {
-    if (!['move', 'act'].includes(s.phase)) fail('Сейчас нельзя вернуть долг');
     const l = s.loans.find((x) => x.id === a.loanId && x.borrower === p.id) || fail('Нет такого долга');
     const due = loanDue(s, l);
     if (p.cash < due) fail('Не хватает денег');
@@ -379,7 +383,7 @@ const HANDLERS = {
     const to = destination(s, p, n);
     const from = p.pos;
     p.cash -= cost; p.pos = to; s.phase = 'act';
-    ev(s, { type: 'moved', player: p.id, steps: n, cost, to, cell: BOARD[to] });
+    ev(s, { type: 'moved', player: p.id, steps: n, cost, from, to, cell: BOARD[to] });
     for (let i = (from + 1) % BOARD.length, g = 0; g < BOARD.length; i = (i + 1) % BOARD.length, g++) {
       if (i === FAMILY_POS) familyTick(s, p);
       if (i === DEALER_POS && i !== to) p.expo = false;
@@ -487,6 +491,11 @@ const HANDLERS = {
       giveCar(s, p, cardId);
       return nextTurn(s);
     }
+    if (a.type === 'auction_start' && p.cash < card.auction_start) { // самому не хватает даже на старт — выставляет машину для остальных
+      s.auction = { cardId, deck, bid: card.auction_start, bidder: null, starter: p.id, passed: [p.id] };
+      s.phase = 'auction';
+      return ev(s, { type: 'auction_started', player: p.id, cardId, bid: card.auction_start, open: true });
+    }
     if (a.type === 'auction_start') {
       if (!Number.isInteger(a.amount) || a.amount < card.auction_start) fail('Ставка ниже стартовой');
       if (a.amount > p.cash) fail('Не хватает денег');
@@ -506,6 +515,11 @@ const HANDLERS = {
     const A = s.auction;
     const allOut = () => alive(s).filter((q) => q.id !== A.bidder).every((q) => A.passed.includes(q.id));
     const finish = () => {
+      if (A.bidder == null) { // никто не поставил — машина уходит под низ колоды
+        s.decks[A.deck].push(s.decks[A.deck].shift());
+        ev(s, { type: 'auction_nobid', cardId: A.cardId });
+        return nextTurn(s);
+      }
       const w = s.players[A.bidder];
       w.cash -= A.bid;
       s.decks[A.deck].shift();
@@ -516,7 +530,7 @@ const HANDLERS = {
     if (a.type === 'bid') {
       if (A.passed.includes(p.id)) fail('Вы отказались от торгов');
       if (p.id === A.bidder) fail('Ваша ставка уже лучшая');
-      if (!Number.isInteger(a.amount) || a.amount < A.bid + AUCTION_STEP) fail('Ставка должна быть выше текущей минимум на ' + AUCTION_STEP + ' €');
+      if (!Number.isInteger(a.amount) || a.amount < auctionMin(A)) fail(A.bidder == null ? 'Ставка не ниже стартовой: ' + A.bid + ' €' : 'Ставка должна быть выше текущей минимум на ' + AUCTION_STEP + ' €');
       if (a.amount > p.cash) fail('Не хватает денег');
       A.bid = a.amount; A.bidder = p.id;
       ev(s, { type: 'bid', player: p.id, amount: a.amount, seconds: AUCTION_SECONDS });
@@ -570,7 +584,7 @@ const HANDLERS = {
     if (!raceEligible(s).length) raceRoll(s);
   },
 
-  race_join(s, p, a) { // 30 с окно: присоединиться может любой игрок с машиной и деньгами
+  race_join(s, p, a) { // 15 с окно: присоединиться может любой игрок с машиной и деньгами
     const R = s.race;
     if (a.type === 'race_close') return raceRoll(s);
     if (!raceEligible(s).includes(p.id)) fail('Вы не можете участвовать');
@@ -728,8 +742,10 @@ function lottery(s, p, cell) {
     case 'tire': e.amount = pay(p, 100); break;
     case 'birthday': e.amount = 0; for (const q of alive(s)) if (q.id !== p.id) { const v = pay(q, 100); p.cash += v; e.amount += v; } break;
     case 'recall': {
-      const car = p.cars.find((x) => s.catalog[x.id].deck === c.deck && !x.repaired && !isUnrepairable(x));
-      if (car) { if (car.defect && s.defectDecks[car.defect.deck]) s.defectDecks[car.defect.deck].push(car.defect); car.repaired = true; car.defect = null; car.hidden = false; e.cardId = car.id; }
+      // отзывная кампания чинит машину этого класса с любым дефектом — и с «продать сразу» / неремонтопригодным тоже:
+      // дефект уходит обратно в колоду дефектов, машина остаётся у игрока отремонтированной
+      const car = p.cars.find((x) => s.catalog[x.id].deck === c.deck && !x.repaired);
+      if (car) { if (car.defect && s.defectDecks[car.defect.deck]) s.defectDecks[car.defect.deck].push(car.defect); car.repaired = true; car.defect = null; car.hidden = false; car.sellAsRepaired = false; e.cardId = car.id; }
       break;
     }
     case 'lux_tax': e.amount = pay(p, 200 * p.cars.filter((x) => s.catalog[x.id].deck === 'premium').length); break;
@@ -752,6 +768,13 @@ function theft(s, p, cell) { // Угон: два кубика; дубль — з
   s.phase = 'theft_pick';
 }
 
+// ---------- аукцион ----------
+const auctionMin = (A) => (A.bidder == null ? A.bid : A.bid + AUCTION_STEP); // первая ставка — не ниже стартовой
+export function auctionCanBid(s, id) { // может ли игрок сейчас перебить ставку: в игре, не пасовал, не лидер, хватает денег
+  const A = s.auction, q = s.players[id];
+  return !!(A && s.phase === 'auction' && q && !q.eliminated && id !== A.bidder && !A.passed.includes(id) && q.cash >= auctionMin(A));
+}
+export const auctionStuck = (s) => s.phase === 'auction' && !s.players.some((q) => auctionCanBid(s, q.id));
 export function raceEligible(s) {
   const R = s.race;
   return s.players.filter((q) => !q.eliminated && !R.participants.includes(q.id) && !R.skipped.includes(q.id) &&
@@ -821,11 +844,12 @@ function legal(s) {
   } else if (s.phase === 'buy') {
     const card = s.catalog[s.pending.cardId];
     if (s.pending.deck !== 'retro' && p.cash >= card.buy) out.push({ type: 'buy_direct', price: card.buy });
-    if (p.cash >= card.auction_start) out.push({ type: 'auction_start', min: card.auction_start });
+    out.push({ type: 'auction_start', min: card.auction_start, open: p.cash < card.auction_start }); // open: самому не хватает — выставить для других
     out.push({ type: 'decline' });
   } else if (s.phase === 'auction') {
     out.push({ type: 'auction_pass' });
-    out.push({ type: 'bid', min: s.auction.bid + AUCTION_STEP }, { type: 'auction_close' });
+    if (!p || auctionCanBid(s, p.id)) out.push({ type: 'bid', min: auctionMin(s.auction) });
+    out.push({ type: 'auction_close' });
   } else if (s.phase === 'repair') {
     out.push({ type: 'repair', carIds: p.cars.filter((c) => repairCost(s, c) != null).map((c) => c.id), roll: s.repairRoll });
   } else if (s.phase === 'race_setup') {
@@ -869,11 +893,9 @@ export function loanInfo(s, playerId) {
   const canRequest = playerId === s.current && LOAN_PHASES.includes(s.phase) &&
     alive(s).some((x) => x.id !== playerId && x.cash > 0);
   const canAccept = s.phase === 'loan' && playerId !== s.loanReq.borrower && p.cash >= s.loanReq.amount;
-  const repayable = playerId === s.current && ['move', 'act'].includes(s.phase)
-    ? s.loans.filter((l) => l.borrower === playerId).map((l) => ({
-        loanId: l.id, lender: l.lender, principal: l.principal, due: loanDue(s, l),
-        roundsLeft: Math.max(0, LOAN_DEADLINE_ROUNDS - (s.round - l.startRound)) }))
-    : [];
+  const repayable = s.loans.filter((l) => l.borrower === playerId).map((l) => ({ // вернуть долг можно в любой момент
+    loanId: l.id, lender: l.lender, principal: l.principal, due: loanDue(s, l), canPay: p.cash >= loanDue(s, l),
+    roundsLeft: Math.max(0, LOAN_DEADLINE_ROUNDS - (s.round - l.startRound)) }));
   return { canRequest, canAccept, repayable };
 }
 
@@ -900,6 +922,21 @@ export function timeoutStep(s) {
     swap_offer: { type: 'swap_decline' }, theft_pick: s.theft ? { type: 'theft_pick', carId: s.theft.options[0] } : null,
   }[s.phase];
   return applyAction(s, { ...a, player: who });
+}
+// игрок не выбрал шаги за отведённое время: считаем пропуск хода.
+// AFK_LIMIT пропусков подряд — игрок выбывает (машины уходят в колоды, деньги — кредитору, если есть долг);
+// иначе ход доигрывается автоматически (1 шаг и такси) — см. timeoutStep.
+export function afkMark(state) {
+  if (state.phase !== 'move') return { ok: false, error: 'Неверная фаза' };
+  const s = structuredClone(state); s.log = [];
+  const p = s.players[s.current];
+  p.afk = (p.afk || 0) + 1;
+  if (p.afk >= AFK_LIMIT) {
+    const l = s.loans.find((x) => x.borrower === p.id);
+    eliminate(s, p, l ? l.lender : undefined, 'afk');
+    nextTurn(s);
+  } else ev(s, { type: 'afk', player: p.id, count: p.afk, limit: AFK_LIMIT });
+  return { ok: true, state: s };
 }
 // доиграть ход до конца за игрока по умолчанию (истекла минута на решение)
 export function timeoutTurn(state) {
