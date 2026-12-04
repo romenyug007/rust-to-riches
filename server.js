@@ -66,7 +66,7 @@ function mask(s) { // клиент не видит порядок колод: т
   return v;
 }
 function payload(room, seat, events, full) {
-  const base = { room: room.code, mode: room.mode || 'friends', size: room.size || 6, gatherLeft: room.state ? 0 : Math.max(0, (room.gatherUntil || 0) - Date.now()), me: seat, host: 0, players: room.seats.map((x) => x.name), colors: room.seats.map((x) => x.color), goals: room.seats.map((x) => x.goal || null), voice: voiceOf(room), ice: ICE };
+  const base = { room: room.code, mode: room.mode || 'friends', size: room.size || 6, qgoal: room.goal || null, gatherLeft: room.state ? 0 : Math.max(0, (room.gatherUntil || 0) - Date.now()), me: seat, host: 0, players: room.seats.map((x) => x.name), colors: room.seats.map((x) => x.color), goals: room.seats.map((x) => x.goal || null), voice: voiceOf(room), ice: ICE };
   if (!room.state) return { ...base, phase: 'lobby' };
   return { ...base, phase: 'game', state: mask(room.state), events, deadline: room.deadline, now: Date.now(), key: room.key, catalog: full ? room.state.catalog : undefined };
 }
@@ -77,7 +77,7 @@ function broadcast(room, events = [], full = false) {
 }
 function changed(room, evs) { arm(room, E.eventPause(evs)); botWait(room, evs); broadcast(room, evs); }
 // ---------- боты: ходят сами, с паузой как у человека ----------
-const botWait = (room, evs = []) => { room.botAt = Date.now() + (E.eventPause(evs) + 900 + Math.random() * 1700) * SCALE; };
+const botWait = (room, evs = []) => { room.botAt = Date.now() + (E.eventPause(evs) + 3000 + Math.random() * 2000) * SCALE; }; // бот «думает» 3–5 с, как человек
 function botStep(room) {
   const s = room.state;
   for (let i = 0; i < room.seats.length; i++) {
@@ -137,13 +137,44 @@ function removeSeat(room, i) { // игрок ушёл из лобби до на�
   if (!room.seats.length) { rooms.delete(room.code); return; }
   broadcast(room);
 }
+// Сбор быстрой игры. Места заполняются по расписанию: второе место — через 5 с после открытия сбора, третье — через 15 с;
+// в игре до 6 ещё четвёртое — через 35 с и пятое — через 45 с. Если к этому времени место уже занял человек — бот не приходит.
+// Человек входит сразу: если за столом есть бот — человек занимает его место (игроков столько же), если нет — добавляется.
+// Стол полный — старт сразу; время сбора вышло — старт с теми, кто есть.
+// Один человек за 8 с до конца сбора, а в другом сборе того же размера ждёт живой игрок на меньшую сумму — переносим к нему.
+const QUICK_GOALS = [50000, 100000, 200000];
+const BOT_SLOTS = { 4: [5000, 15000], 6: [5000, 15000, 35000, 45000] }; // когда приходят 2-й, 3-й (4-й, 5-й) игроки
+const humans = (room) => room.seats.filter((x) => !x.bot).length;
+function seatHuman(room, name, color) { // посадить человека: на место бота, если он есть, иначе на свободное
+  const taken = (c) => room.seats.some((x) => x.color === c && !x.bot); // смайлик, занятый ботом, человеку всё равно отдаём
+  color = PAWNS.includes(color) && !taken(color) ? color : PAWNS.find((c) => !taken(c));
+  let bi = room.seats.findIndex((x) => x.bot && x.name.toLowerCase() === name.toLowerCase()); // бот с таким же именем уступает его
+  if (bi < 0) bi = room.seats.findIndex((x) => x.bot);
+  if (bi >= 0) room.seats.splice(bi, 1);
+  for (const x of room.seats) if (x.bot && x.color === color) x.color = PAWNS.find((c) => c !== color && !room.seats.some((y) => y.color === c));
+  const token = randomBytes(12).toString('hex'), seat = humans(room);
+  room.seats.splice(seat, 0, { name, token, color }); // люди — впереди ботов, у ботов нет подключений
+  return { token, seat };
+}
+function moveHuman(from, to) { // одинокого игрока переносим в сбор с живым игроком на меньшую сумму
+  const h = from.seats.find((x) => !x.bot), { token } = seatHuman(to, h.name, h.color);
+  for (const r of from.clients.get(0) || []) { try { send(r, { moved: { room: to.code, token } }); } catch {} }
+  rooms.delete(from.code);
+  broadcast(to); gatherTick(to, Date.now());
+}
 function gatherTick(room, now) {
-  if (room.state || !room.size || room.mode === 'friends') return;
-  if (room.seats.length >= room.size) return startGame(room);
-  if (now >= room.gatherUntil) { // время сбора вышло: людей меньше трёх — добавляем игроков-ботов до трёх и стартуем
-    addBots(room, Math.min(3, room.size));
-    return startGame(room);
+  if (room.state || !room.size || room.mode === 'friends' || !rooms.has(room.code)) return;
+  const W = GATHER_MS[room.size] * SCALE, T = room.gatherUntil, age = now - (T - W), left = T - now, H = humans(room);
+  if (!H) { rooms.delete(room.code); return; }
+  if (H === 1 && left <= 8000 * SCALE) {
+    const me = room.seats.find((y) => !y.bot).name.toLowerCase();
+    const to = [...rooms.values()].find((r) => r !== room && r.mode === room.mode && !r.state && r.goal < room.goal && humans(r) >= 1 && humans(r) < r.size
+      && !r.seats.some((x) => !x.bot && x.name.toLowerCase() === me));
+    if (to) return moveHuman(room, to);
   }
+  const due = 1 + BOT_SLOTS[room.size].filter((t) => age >= t * SCALE).length; // сколько мест уже должно быть занято
+  if (room.seats.length < due) { addBots(room, Math.min(room.size, due)); broadcast(room); }
+  if (room.seats.length >= room.size || now >= T) return startGame(room, room.goal);
 }
 const FORBIDDEN = new Set(['auction_close']); // закрывает аукцион только сервер по таймеру
 
@@ -151,7 +182,7 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(html()); } // no-cache: телефон всегда берёт свежую версию игры
-    if (req.method === 'GET' && url.pathname === '/splash.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=86400' }); return res.end(fs.readFileSync(path.join(dir, 'splash.html'))); } // заставка JUGOFF LAB
+    if (req.method === 'GET' && url.pathname === '/splash.html') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(fs.readFileSync(path.join(dir, 'splash.html'))); } // заставка JUG4FAN Games
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, rooms: rooms.size });
     if (req.method === 'GET' && url.pathname === '/api/events') {
       const room = rooms.get((url.searchParams.get('room') || '').toUpperCase());
@@ -194,18 +225,17 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/quick') { // быстрая игра: подсаживаем в открытый сбор или открываем новый
       const size = Number(b.size); if (!GATHER_MS[size]) return json(res, 400, { error: 'Неверный режим' });
+      const goal = QUICK_GOALS.includes(Number(b.goal)) ? Number(b.goal) : QUICK_GOALS[0];
       const name = clean(b.name); if (!name) return json(res, 400, { error: 'Введите имя' });
-      const sameName = (r) => r.seats.some((x) => x.name.toLowerCase() === name.toLowerCase());
-      let room = [...rooms.values()].find((r) => r.mode === 'q' + size && !r.state && r.seats.length < size && !sameName(r));
+      const sameName = (r) => r.seats.some((x) => !x.bot && x.name.toLowerCase() === name.toLowerCase());
+      let room = [...rooms.values()].find((r) => r.mode === 'q' + size && r.goal === goal && !r.state && humans(r) < size && !sameName(r));
       if (!room) {
         if (rooms.size >= MAX_ROOMS) return json(res, 503, { error: 'Сервер занят, попробуйте позже' });
-        room = { code: code(), mode: 'q' + size, size, gatherUntil: Date.now() + GATHER_MS[size] * SCALE, seats: [], state: null, clients: new Map(), key: '', deadline: 0, touched: Date.now() };
+        room = { code: code(), mode: 'q' + size, size, goal, gatherUntil: Date.now() + GATHER_MS[size] * SCALE, seats: [], state: null, clients: new Map(), key: '', deadline: 0, touched: Date.now() };
         rooms.set(room.code, room);
       }
-      const token = randomBytes(12).toString('hex');
-      const color = PAWNS.includes(b.color) && !room.seats.some((x) => x.color === b.color) ? b.color : freePawn(room);
-      room.seats.push({ name, token, color });
-      broadcast(room); const seat = room.seats.length - 1;
+      const { token, seat } = seatHuman(room, name, b.color);
+      broadcast(room);
       gatherTick(room, Date.now()); // собрались все — старт сразу
       return json(res, 200, { room: room.code, token, seat });
     }

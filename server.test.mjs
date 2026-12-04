@@ -123,18 +123,19 @@ test('быстрая игра до 4: подбор в одну комнату, �
   assert.equal((await post('/api/leave', { room: a.room, token: c.token })).status, 200);     // Мила передумала
   const s = sse(a.room, a.token);
   const lob = await s.until((d) => d.phase === 'lobby');
-  assert.equal(lob.mode, 'q4'); assert.deepEqual(lob.players, ['Кира', 'Лев']);
+  assert.equal(lob.mode, 'q4'); assert.deepEqual(lob.players.slice(0, 2), ['Кира', 'Лев']);
   const g = await s.until((d) => d.phase === 'game', 5000);                                   // 30 с × 0.03 — старт сам
-  assert.equal(g.state.players.length, 3);                                                     // двое людей + игрок-бот
+  assert.equal(g.state.players.length, 3);                                                     // двое людей + бот (за 5 с до старта)
+  assert.equal(g.state.goal, 50000);
   assert.match(g.players[2], /^Player\d{6}$/);
   assert.ok(!('bot' in g) && !JSON.stringify(g).includes('"bot"'));                          // что это бот, клиенту не видно
   s.close();
 });
-test('один человек в подборе: через время сбора к нему добавляются 2 бота, и они сами ходят', async () => {
+test('один человек в подборе до 6: места по расписанию занимают 4 бота, и они сами ходят', async () => {
   const a = await post('/api/quick', { name: 'Одиночка', size: 6 });
   const s = sse(a.room, a.token);
   const g = await s.until((d) => d.phase === 'game', 6000);
-  assert.equal(g.state.players.length, 3);
+  assert.equal(g.state.players.length, 5);                                                     // до 6: один человек + 4 бота по расписанию
   const room = rooms.get(a.room), t0 = room.state.turn;
   // доводим игру: человек не ходит (таймер), боты ходят сами; через пару секунд ходов должно стать больше
   await new Promise((r) => setTimeout(r, 6000));
@@ -153,4 +154,29 @@ test('быстрая игра до 6: шестой игрок — старт с�
   assert.ok(rooms.get(r[0].room).state, 'игра началась сразу, как собрались шестеро');
   const n7 = await post('/api/quick', { name: 'Н7', size: 6 });
   assert.notEqual(n7.room, r[0].room);
+});
+
+const humansIn = (code) => rooms.get(code).seats.filter((x) => !x.bot).length;
+const botsIn = (code) => rooms.get(code).seats.filter((x) => x.bot).length;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+test('подбор: места по расписанию (5 с, 15 с, 35 с, 45 с), человек занимает место бота', async () => {
+  const a = await post('/api/quick', { name: 'Ждун', size: 6, goal: 200000 });
+  await wait(15000 * 0.03 + 300);
+  assert.equal(humansIn(a.room), 1); assert.equal(botsIn(a.room), 2);                        // 2-й и 3-й места — боты
+  const b = await post('/api/quick', { name: 'Второй', size: 6, goal: 200000 });
+  assert.equal(b.room, a.room); assert.equal(humansIn(a.room), 2); assert.equal(botsIn(a.room), 1); // игроков столько же: человек сел на место бота
+  const s = sse(a.room, a.token);
+  const g = await s.until((d) => d.phase === 'game', 6000);                                   // 4-е и 5-е места — боты
+  assert.equal(g.state.players.length, 5); assert.equal(g.state.goal, 200000); s.close();
+});
+test('подбор: один на 100 000 переносится к живому игроку на 50 000', async () => {
+  const hi = await post('/api/quick', { name: 'Дорогой', size: 4, goal: 100000 });           // ждёт дольше всех
+  await wait(200);
+  const lo = await post('/api/quick', { name: 'Дешёвый', size: 4, goal: 50000 });
+  assert.notEqual(hi.room, lo.room);
+  const s = sse(hi.room, hi.token);
+  const m = await s.until((d) => d.moved, 3000);                                               // за 8 с до конца сбора — перенос
+  assert.equal(m.moved.room, lo.room); s.close();
+  assert.ok(!rooms.has(hi.room)); const L = rooms.get(lo.room);
+  assert.equal(L.seats.filter((x) => !x.bot).length, 2); assert.ok(L.seats.length <= 3);  // сел на место бота, а не добавился сверху
 });
